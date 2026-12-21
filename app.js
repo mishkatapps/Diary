@@ -435,8 +435,10 @@ function renderSettings() {
         <div class="hint" id="impst" aria-live="polite"></div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
-        <h2 class="section-title">نسخ احتياطي</h2>
-        <button class="btn small sec" id="csv">تنزيل كل اليوميات (Excel / CSV)</button>
+        <h2 class="section-title">تصدير البيانات</h2>
+        <p class="hint" style="margin:0">كل اليوميات والمواعيد في جدولين: «اليوميات» و«المواعيد».</p>
+        <div class="btns"><button class="btn small sec" id="xlsx">تنزيل ملف Excel</button><button class="btn small sec" id="gsheet">إنشاء Google Sheets</button></div>
+        <div class="hint" id="expst" aria-live="polite"></div>
       </div>
       <button class="btn warn" id="out">تسجيل الخروج</button>
       ${MISHKAT}
@@ -449,7 +451,8 @@ function renderSettings() {
   showPst();
   $('#pon').onclick = async () => { if (await enablePush().catch((e) => { toast(e.message); return false; })) { toast('تم تفعيل التنبيهات'); showPst(); } };
   $('#ptest').onclick = testPush;
-  $('#csv').onclick = exportCsv;
+  $('#xlsx').onclick = exportXlsx;
+  $('#gsheet').onclick = gsheetConnect;
   $('#impf').onchange = (e) => importFile(e.target.files[0]);
   $('#gcal').onclick = gcalConnect;
   bindLists();
@@ -471,13 +474,61 @@ function bindLists() {
     renderSettings();
   });
 }
-async function exportCsv() {
-  toast('جارٍ التجهيز…');
+async function exportTables() {
   const all = []; for (let f = 0; ; f += 1000) { const r = must(await sb.from('diary_entries').select('day,at_time,category,text,people,amount,note').order('day').order('ord').range(f, f + 999)); all.push(...r); if (r.length < 1000) break; }
-  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-  const lines = ['التاريخ,التاريخ الهجري,الوقت,الفئة,الحدث,الأشخاص,المبلغ,ملاحظة', ...all.map((r) => [r.day, hijri(fromIso(r.day)), r.at_time || '', cat(r.category).name, r.text, (r.people || []).join('، '), r.amount ?? '', r.note || ''].map(q).join(','))];
-  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daftar-alayam-${todayIso()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  const entries = [['التاريخ', 'اليوم', 'التاريخ الهجري', 'الوقت', 'الفئة', 'الحدث', 'الأشخاص', 'المبلغ (جنيه)', 'ملاحظة'],
+    ...all.map((r) => { const d = fromIso(r.day); return [r.day, fmtWeekday.format(d), hijri(d), r.at_time ? r.at_time.slice(0, 5) : '', cat(r.category).name, r.text, (r.people || []).join('، '), r.amount == null ? '' : +r.amount, r.note || '']; })];
+  const repName = (e) => e.repeat === 'every_n_days' ? `كل ${e.repeat_every} يوم` : e.repeat === 'monthly' && e.repeat_every > 1 ? `كل ${e.repeat_every} أشهر` : (REPEAT.find((x) => x[0] === e.repeat) || [, e.repeat])[1];
+  const events = [['الموعد', 'الفئة', 'أول تاريخ', 'الوقت', 'التاريخ الهجري', 'التكرار', 'التذكير', 'المكان', 'ملاحظة', 'الحالة'],
+    ...S.events.map((e) => { const d = new Date(e.starts_at); return [e.title, cat(e.category).name, iso(d), e.all_day ? 'طوال اليوم' : `${pad(d.getHours())}:${pad(d.getMinutes())}`, hijri(d), repName(e), remindText(e).replace(/ · .*$/, ''), e.place || '', e.note || '', e.done ? 'تم' : 'قادم']; })];
+  return { entries, events };
+}
+async function exportXlsx() {
+  const st = $('#expst'); st.textContent = 'جارٍ تجهيز ملف Excel…';
+  try {
+    const XLSX = await import('./vendor/xlsx.mjs');
+    const { entries, events } = await exportTables();
+    const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+    const add = (rows, name, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map((w) => ({ wch: w })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) }; XLSX.utils.book_append_sheet(wb, ws, name); };
+    add(entries, 'اليوميات', [11, 10, 18, 7, 18, 40, 18, 12, 30]);
+    add(events, 'المواعيد', [40, 18, 11, 10, 18, 14, 30, 14, 30, 8]);
+    XLSX.writeFile(wb, `دفتر الأيام ${todayIso()}.xlsx`);
+    st.textContent = `تم: ${entries.length - 1} حدث و${events.length - 1} موعد ✓`;
+  } catch (e) { st.textContent = 'تعذّر إنشاء الملف: ' + e.message; }
+}
+/* Google Sheets: إنشاء جدول جديد في حساب المستخدم بإذنه (إذن ملفات ينشئها التطبيق فقط) */
+const GSHEET_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+async function gsheetConnect() {
+  if (!confirm('سيطلب منك Google الإذن بإنشاء جدول جديد في حسابك. التطبيق لا يرى إلا الملفات التي ينشئها هو. متابعة؟')) return;
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: GSHEET_SCOPE, redirectTo: location.origin + location.pathname + '?gsheet=1', queryParams: { prompt: 'consent', access_type: 'online', login_hint: S.user?.email || '' } } });
+  if (error) toast(error.message);
+}
+async function gsheetExport(token) {
+  const st = $('#expst'); const say = (t) => { if (st) st.textContent = t; toast(t); };
+  say('جارٍ إنشاء جدول Google Sheets…');
+  const call = async (url, method, body) => {
+    const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || ('Google ' + r.status));
+    return j;
+  };
+  try {
+    const { entries, events } = await exportTables();
+    const sheet = (title, id, rows) => ({ properties: { sheetId: id, title, rightToLeft: true, gridProperties: { frozenRowCount: 1, rowCount: rows.length + 10, columnCount: rows[0].length } } });
+    const ss = await call('https://sheets.googleapis.com/v4/spreadsheets', 'POST', { properties: { title: `دفتر الأيام — ${todayIso()}`, locale: 'ar_EG' }, sheets: [sheet('اليوميات', 1, entries), sheet('المواعيد', 2, events)] });
+    const base = `https://sheets.googleapis.com/v4/spreadsheets/${ss.spreadsheetId}`;
+    for (let i = 0; i < entries.length; i += 2000) await call(`${base}/values/${encodeURIComponent(`'اليوميات'!A${i + 1}`)}?valueInputOption=RAW`, 'PUT', { values: entries.slice(i, i + 2000) });
+    await call(`${base}/values/${encodeURIComponent("'المواعيد'!A1")}?valueInputOption=RAW`, 'PUT', { values: events });
+    const bold = (id) => ({ repeatCell: { range: { sheetId: id, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, backgroundColor: { red: 0.06, green: 0.36, blue: 0.35 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } });
+    const fit = (id, n) => ({ autoResizeDimensions: { dimensions: { sheetId: id, dimension: 'COLUMNS', startIndex: 0, endIndex: n } } });
+    await call(`${base}:batchUpdate`, 'POST', { requests: [bold(1), bold(2), fit(1, entries[0].length), fit(2, events[0].length), { setBasicFilter: { filter: { range: { sheetId: 1 } } } }] }).catch(() => {});
+    say(`تم إنشاء الجدول: ${entries.length - 1} حدث و${events.length - 1} موعد ✓`);
+    if (st) st.innerHTML = `تم إنشاء الجدول ✓ — <a href="${esc(ss.spreadsheetUrl)}" target="_blank" rel="noopener">فتح في Google Sheets</a>`;
+    window.open(ss.spreadsheetUrl, '_blank', 'noopener');
+  } catch (e) {
+    const m = /has not been used|disabled/i.test(e.message) ? 'خدمة Google Sheets غير مفعّلة في مشروع Google الخاص بتسجيل الدخول.' : e.message;
+    say('تعذّر إنشاء الجدول: ' + m);
+  }
 }
 
 
@@ -520,9 +571,10 @@ async function gcalConnect() {
 }
 async function gapi(token, path) {
   const r = await fetch('https://www.googleapis.com/calendar/v3' + path, { headers: { Authorization: 'Bearer ' + token } });
-  if (r.status === 401 || r.status === 403) throw new Error('انتهى الإذن أو لم يُمنح. اضغط «استيراد من Google Calendar» مرة أخرى.');
-  if (!r.ok) throw new Error('Google: ' + r.status);
-  return r.json();
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('انتهى الإذن. اضغط «استيراد من Google Calendar» مرة أخرى.');
+  if (!r.ok) throw new Error(/has not been used|disabled/i.test(j.error?.message || '') ? 'خدمة Google Calendar غير مفعّلة في مشروع Google الخاص بتسجيل الدخول.' : (j.error?.message || 'Google: ' + r.status));
+  return j;
 }
 function parseRule(rec) {
   const line = (rec || []).find((x) => x.startsWith('RRULE:')); if (!line) return { repeat: 'none' };
@@ -744,7 +796,12 @@ async function realBoot() {
   }
   await loadBase();
   await backfillPlace().catch((e) => console.warn(e));
-  if (new URLSearchParams(location.search).has('gcal')) {
+  if (new URLSearchParams(location.search).has('gsheet')) {
+    history.replaceState(null, '', location.pathname);
+    S.view = 'settings'; render();
+    const tok = (await sb.auth.getSession()).data.session?.provider_token;
+    if (tok) setTimeout(() => gsheetExport(tok), 600); else toast('لم يصل إذن Google. حاول مرة أخرى.');
+  } else if (new URLSearchParams(location.search).has('gcal')) {
     history.replaceState(null, '', location.pathname);
     S.view = 'settings'; render();
     const tok = (await sb.auth.getSession()).data.session?.provider_token;
