@@ -268,7 +268,7 @@ async function renderToday() {
     const auto = must(await sb.from('diary_entries').insert({ day: S.day, category: 'place', text: S.settings.default_place, ord: 0, source: 'auto' }).select());
     entries = [...auto, ...entries];
   }
-  const place = entries.find((e) => e.category === 'place'); S._place = place;
+  const places = entries.filter((e) => e.category === 'place'); const place = places[0]; S._place = place; S._places = places;
   const soon = isToday ? upcoming(7, 1).slice(0, 3) : [];
   ROWS = []; const d0 = fromIso(S.day), d1 = addDays(d0, 1); const dayEv = [];
   for (const ev of S.events) { if (ev.done && ev.repeat === 'none') continue; for (const at of occurrences(ev, d0, new Date(+d1 - 1))) if (!S.doneOcc?.has(ev.id + '|' + at.toISOString())) dayEv.push({ ev, at, past: at < new Date() }); }
@@ -278,12 +278,12 @@ async function renderToday() {
       <span class="hero-brand">دفتر الأيام${isToday ? '' : ' — ' + (S.day > todayIso() ? 'يوم قادم' : 'يوم سابق')}</span>
       <h1>${fmtWeekday.format(d)} ${fmtDayMonth.format(d)}</h1>
       <div class="hero-sub">${hijri(d)} · ${d.getFullYear()} م</div>
-      <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(place?.text || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
+      <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(places.map((p) => p.text).join('، ') || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
     </header>
     <main class="main">
       <h2 class="section-title">أحداث ${isToday ? 'اليوم' : 'هذا اليوم'}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">
-        ${entries.length ? entries.map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اختر فئة من الأعلى.</div>'}
+        ${entries.filter((e) => e.category !== 'place').length ? entries.filter((e) => e.category !== 'place').map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اضغط «+ إضافة».</div>'}
       </div>
       ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div class="evls">${dayEv.map((o, i) => evRow(o, i)).join('')}</div>` : ''}
       ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)} (${whenText(o)})</span>`).join('')}</div></div>` : ''}
@@ -291,7 +291,7 @@ async function renderToday() {
   $('#dprev').onclick = () => go('today', { day: iso(addDays(d, -1)) });
   $('#dnext').onclick = () => go('today', { day: iso(addDays(d, 1)) });
   const gt = $('#gotoday'); if (gt) gt.onclick = () => go('today', { day: todayIso() });
-  $('#place').onclick = () => openPlace(place);
+  $('#place').onclick = () => openPlace();
   app().querySelectorAll('[data-q]').forEach((b) => b.onclick = () => b.dataset.q === 'place' ? openPlace(place) : openEntry({ day: S.day, category: b.dataset.q }));
   app().querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(entries.find((e) => e.id === b.dataset.entry)));
   bindRows();
@@ -684,7 +684,7 @@ async function gcalImport(token) {
   try { await load(); } catch (e) { toast(e.message); return; }
   const repText = (x) => x.repeat === 'none' ? 'مرة واحدة' : x.repeat === 'every_n_days' ? `كل ${x.repeat_every} يوم` : x.repeat === 'monthly' && x.repeat_every > 1 ? `كل ${x.repeat_every} أشهر` : REPEAT.find((r) => r[0] === x.repeat)[1];
   sheet(`<h2>استيراد من Google Calendar</h2>
-    <p class="hint" style="margin:0">اختر المواعيد التي تريد نقلها، وحدد فئة كل موعد. لن يتغير شيء في تقويم Google.</p>
+    <p class="hint" style="margin:0">اختر المواعيد التي تريد نقلها. لن يتغير شيء في تقويم Google.</p>
     <div id="gcnote"></div>
     ${cals.length > 1 ? `<div class="field"><label for="gcs">التقويم</label><select class="input" id="gcs">${cals.map((c) => `<option value="${esc(c.id)}" ${c.id === calId ? 'selected' : ''}>${esc(c.summaryOverride || c.summary)}</option>`).join('')}</select></div>` : ''}
     <div id="gcl" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -696,7 +696,7 @@ async function gcalImport(token) {
       $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px">
         <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px;flex-shrink:0">
         <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:var(--warm-ink)">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
-        ${`<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
+        ${'' && `<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
       document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد'; });
       document.querySelectorAll('[data-gc]').forEach((c) => c.onchange = () => { items[+c.dataset.gc].category = c.value; });
     };
@@ -719,18 +719,7 @@ async function gcalImport(token) {
 
 
 /* «+ إضافة»: اختيار الفئة أولًا، ثم نموذج الإدخال */
-function openAdd() {
-  const future = S.day > todayIso();
-  sheet(`<h2>${future ? 'موعد جديد في هذا اليوم' : 'ماذا تريد أن تسجّل؟'}</h2>
-    <div class="grid4">${S.cats.map((c) => `<button class="qbtn" data-q="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name.split(' ')[0])}</button>`).join('')}</div>
-    <div class="sheet-actions"><button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
-    $('#cancel').onclick = close;
-    document.querySelectorAll('#sheet-root [data-q]').forEach((b) => b.onclick = () => {
-      const q = b.dataset.q; close();
-      if (q === 'place' && !future) openPlace(S._place); else openEntry({ day: S.day, category: q });
-    });
-  });
-}
+function openAdd() { openEntry({ day: S.day }); }
 
 /* ---------------- sheets ---------------- */
 function sheet(html, bind) {
@@ -744,19 +733,25 @@ function sheet(html, bind) {
 }
 function chipsHtml(list, sel, attr, soft = false) { return list.map(([v, n, color]) => `<button type="button" class="chip ${soft ? 'soft' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${color ? `<span class="dot sm" style="background:${sel.includes(v) ? 'var(--on-primary)' : color}"></span>` : ''}${esc(n)}</button>`).join(''); }
 
-function openPlace(entry) {
-  const cur = entry?.text || '';
+function openPlace() {
+  const cur = (S._places || []);
+  let pick = cur.map((e) => e.text);
+  const all = [...new Set([...S.places, ...pick])];
   sheet(`<h2>أين كنت ${S.day === todayIso() ? 'اليوم' : 'في هذا اليوم'}؟</h2>
-    <div class="chips">${chipsHtml(S.places.map((p) => [p, p]), [cur], 'pl')}</div>
-    <div class="field"><label for="plx">أو اكتب المكان / التنقل</label><input class="input" id="plx" value="${esc(cur)}" placeholder="مثال: القاهرة - مواصلات"></div>
-    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${entry ? '<button class="btn warn" id="del">حذف</button>' : ''}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
-    document.querySelectorAll('[data-pl]').forEach((b) => b.onclick = () => { $('#plx').value = b.dataset.pl; document.querySelectorAll('[data-pl]').forEach((x) => x.classList.toggle('on', x === b)); });
+    <p class="hint" style="margin:0">اختر مكانًا أو أكثر.</p>
+    <div class="chips" id="plc"></div>
+    <div class="field"><label for="plx">أو أضف مكانًا / تنقّلًا</label><div style="display:flex;gap:8px"><input class="input" id="plx" placeholder="مثال: القاهرة - مواصلات"><button class="btn sec" id="pladd" style="flex-shrink:0">إضافة</button></div></div>
+    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button><button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
+    const draw = () => { $('#plc').innerHTML = chipsHtml(all.map((p) => [p, p]), pick, 'pl'); document.querySelectorAll('[data-pl]').forEach((b) => b.onclick = () => { const v = b.dataset.pl; pick = pick.includes(v) ? pick.filter((x) => x !== v) : [...pick, v]; draw(); }); };
+    draw();
+    $('#pladd').onclick = () => { const v = nh($('#plx').value.trim()); if (!v) return; if (!all.includes(v)) all.push(v); if (!pick.includes(v)) pick.push(v); $('#plx').value = ''; draw(); };
     $('#cancel').onclick = close;
-    const del = $('#del'); if (del) del.onclick = async () => { must(await sb.from('diary_entries').delete().eq('id', entry.id)); close(); render(); };
     $('#ok').onclick = async () => {
-      const v = nh($('#plx').value.trim()); if (!v) return;
-      if (entry) must(await sb.from('diary_entries').update({ text: v, updated_at: new Date().toISOString() }).eq('id', entry.id));
-      else must(await sb.from('diary_entries').insert({ day: S.day, category: 'place', text: v, ord: 0 }));
+      const v = nh($('#plx').value.trim()); if (v && !pick.includes(v)) pick.push(v);
+      const del = cur.filter((e) => !pick.includes(e.text)).map((e) => e.id);
+      const add = pick.filter((p) => !cur.some((e) => e.text === p)).map((p, i) => ({ day: S.day, category: 'place', text: p, ord: i }));
+      if (del.length) must(await sb.from('diary_entries').delete().in('id', del));
+      if (add.length) must(await sb.from('diary_entries').insert(add));
       close(); toast('تم الحفظ'); render();
     };
   });
@@ -768,29 +763,24 @@ async function openEntry(e = {}) {
   const sugs = await loadSugs().catch(() => ({}));
   sheet(`<h2>${isNew ? 'حدث جديد' : 'تعديل الحدث'}</h2>
     <div class="hint">${fmtFull.format(fromIso(e.day || S.day))} — ${hijri(fromIso(e.day || S.day))}</div>
-    <div class="field"><span class="lbl">الفئة</span><div class="chips" id="cats">${chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'cat')}</div></div>
     <div class="field"><label for="tx">الحدث</label><input class="input" id="tx" value="${esc(e.text || '')}" autocomplete="off"><div class="sugs" id="sg"></div></div>
-    <div class="field"><span class="lbl">مَن؟</span><div class="chips" id="pp">${chipsHtml(S.people.map((p) => [p, p]), people, 'pp', true)}</div></div>
     <div class="row2"><div class="field"><label for="tm">الوقت (اختياري)</label><input class="input" id="tm" type="time" value="${esc(e.at_time?.slice(0, 5) || '')}"></div>
       <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div></div>
     <div class="field"><label for="nt">ملاحظة</label><textarea class="input" id="nt">${esc(e.note || '')}</textarea></div>
     <div class="row2"><div class="field"><label for="dy">التاريخ</label><input class="input" id="dy" type="date" value="${e.day || S.day}"></div><div></div></div>
     <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     const drawSugs = () => {
-      const q = $('#tx').value.trim(); const list = (sugs[sel] || []).filter((t) => !q || t.includes(q)).slice(0, 6);
+      const q = $('#tx').value.trim(); const pool = sel === 'place' ? (sugs.place || []) : [...new Set(Object.entries(sugs).filter(([k]) => k !== 'place').flatMap(([, v]) => v.slice(0, 40)))]; const list = pool.filter((t) => !q || t.includes(q)).slice(0, 6);
       $('#sg').innerHTML = list.map((t) => `<button type="button" class="sug" data-s="${esc(t)}">${esc(t)}</button>`).join('');
       $('#sg').querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { $('#tx').value = b.dataset.s; drawSugs(); });
     };
-    const reb = () => { $('#cats').innerHTML = chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'cat'); document.querySelectorAll('[data-cat]').forEach((x) => x.onclick = () => { sel = x.dataset.cat; reb(); }); drawSugs(); };
-    reb();
-    const rebp = () => { $('#pp').innerHTML = chipsHtml(S.people.map((p) => [p, p]), people, 'pp', true); document.querySelectorAll('[data-pp]').forEach((x) => x.onclick = () => { const v = x.dataset.pp; people = people.includes(v) ? people.filter((y) => y !== v) : [...people, v]; rebp(); }); };
-    rebp();
+    drawSugs();
     $('#tx').oninput = drawSugs;
     $('#cancel').onclick = close;
     const del = $('#del'); if (del) del.onclick = async () => { if (!confirm('حذف هذا الحدث؟')) return; must(await sb.from('diary_entries').delete().eq('id', e.id)); close(); toast('تم الحذف'); render(); };
     $('#ok').onclick = async () => {
       const text = nh($('#tx').value.trim()); if (!text) { $('#tx').focus(); toast('اكتب الحدث أولًا'); return; }
-      const am = $('#am').value; const row = { day: $('#dy').value || S.day, category: sel, text, people, at_time: $('#tm').value || null, amount: am === '' ? null : +am, note: nh($('#nt').value.trim()) || null, updated_at: new Date().toISOString() };
+      const am = $('#am').value; const row = { day: $('#dy').value || S.day, category: sel, text, people: S.people.filter((p) => text.includes(p)), at_time: $('#tm').value || null, amount: am === '' ? null : +am, note: nh($('#nt').value.trim()) || null, updated_at: new Date().toISOString() };
       if (isNew) must(await sb.from('diary_entries').insert({ ...row, ord: 10 })); else must(await sb.from('diary_entries').update(row).eq('id', e.id));
       if (S.sugs) { (S.sugs[sel] ||= []); if (!S.sugs[sel].includes(text)) S.sugs[sel].unshift(text); }
       close(); toast('تم الحفظ'); render();
@@ -810,7 +800,6 @@ function openEvent(ev = null, preset = {}) {
     <div class="field"><span class="lbl">ذكّرني قبلها</span><div class="chips" id="rm"></div></div>
     <div class="field"><span class="lbl">طريقة التنبيه</span><div class="chips" id="am"></div></div>
     <div class="field"><span class="lbl">التكرار</span><div class="chips" id="rp"></div><input class="input" id="rn" type="number" min="1" placeholder="كل كم؟" value="${ev?.repeat_every || ''}" style="display:none"></div>
-    <div class="field"><span class="lbl">الفئة</span><div class="chips" id="ec"></div></div>
     <div class="row2"><div class="field"><label for="ep">المكان</label><input class="input" id="ep" value="${esc(ev?.place || '')}" list="plist"><datalist id="plist">${S.places.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div><div></div></div>
     <div class="field"><label for="en">ملاحظة</label><textarea class="input" id="en">${esc(ev?.note || '')}</textarea></div>
     <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ الموعد</button><button class="btn sec" id="cancel">إلغاء</button></div>
@@ -820,14 +809,12 @@ function openEvent(ev = null, preset = {}) {
     const draw = () => {
       $('#rm').innerHTML = chipsHtml(REMIND.map(([m, n]) => [String(m), n]), rem.map(String), 'rm');
       $('#rp').innerHTML = chipsHtml(REPEAT, [rep], 'rp');
-      $('#ec').innerHTML = chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'ec');
       $('#rn').style.display = rep === 'every_n_days' || rep === 'monthly' ? '' : 'none'; $('#rn').placeholder = rep === 'monthly' ? 'كل كم شهر؟ (1 = كل شهر)' : 'كل كم يوم؟';
       $('#am').innerHTML = chipsHtml(ALERTS, modes, 'amd');
       document.querySelectorAll('[data-amd]').forEach((b) => b.onclick = () => { const m = b.dataset.amd; modes = modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]; if (!modes.length) modes = ['text']; draw(); });
       $('#eh').disabled = $('#ead').checked;
       document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { const m = +b.dataset.rm; rem = rem.includes(m) ? rem.filter((x) => x !== m) : [...rem, m]; draw(); });
       document.querySelectorAll('[data-rp]').forEach((b) => b.onclick = () => { rep = b.dataset.rp; draw(); });
-      document.querySelectorAll('[data-ec]').forEach((b) => b.onclick = () => { sel = b.dataset.ec; draw(); });
     };
     $('#ead').onchange = draw; draw();
     $('#cancel').onclick = close;
