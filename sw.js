@@ -1,5 +1,5 @@
 // دفتر الأيام — service worker: يحفظ واجهة التطبيق لتفتح بسرعة وبدون إنترنت
-const CACHE = 'daftar-v10';
+const CACHE = 'daftar-v11';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mishkat-logo.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -17,8 +17,15 @@ self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch (x) { d = { title: 'دفتر الأيام', body: e.data ? e.data.text() : '' }; }
   const modes = d.modes || ['sound', 'vibrate', 'text'];
   const opts = { body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag, dir: 'rtl', lang: 'ar', renotify: true,
-    requireInteraction: modes.includes('text'), silent: !modes.includes('sound'), data: { url: './' } };
+    requireInteraction: modes.includes('text') || !!d.ack, silent: !modes.includes('sound'), data: { url: './', ack: d.ack } };
+  if (d.ack) opts.actions = [{ action: 'done', title: 'تم ✓' }, { action: 'later', title: 'لاحقًا' }];
   if (modes.includes('vibrate')) opts.vibrate = [400, 200, 400, 200, 600];
   e.waitUntil(self.registration.showNotification(d.title || 'تذكير', opts));
 });
-self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => cs.length ? cs[0].focus() : self.clients.openWindow('./'))); });
+const FN = 'https://uakmtakkctlkjvuityug.supabase.co/functions/v1/diary-push';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVha210YWtrY3Rsa2p2dWl0eXVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3NTExMzMsImV4cCI6MjExMDMyNzEzM30.bMAU3_1WQiQkAxelnpviaB8yRqW7q4517qHowFT_eT4';
+self.addEventListener('notificationclick', (e) => {
+  const ack = e.notification.data && e.notification.data.ack;
+  if (e.action === 'done' && ack) { e.notification.close(); e.waitUntil(fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ANON, apikey: ANON }, body: JSON.stringify({ ack }) }).then(() => self.registration.showNotification('تم ✓', { body: 'سُجِّل أن الموعد تم.', tag: 'done-' + ack, icon: 'icons/icon-192.png', silent: true })).catch(() => {})); return; }
+  if (e.action === 'later') { e.notification.close(); return; }
+  e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => cs.length ? cs[0].focus() : self.clients.openWindow('./'))); });

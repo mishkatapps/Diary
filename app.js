@@ -44,6 +44,18 @@ const ICON = {
 
 const MISHKAT = `<a class="mishkat" href="https://mishkatapps.github.io/" target="_blank" rel="noopener"><img src="icons/mishkat-logo.png" alt="شعار مشكاة"><span class="mt"><span class="m1">من تطبيقات</span><span class="m2">مشكاة</span><span class="m3">برمجيات نافعة للهاتف والحاسب</span></span></a>`;
 
+
+/* المجموعات اللونية */
+const THEMES = [['olive', 'زيتوني', ['#0F5C5A', '#B8761F', '#F6F1E7']], ['mishkat', 'مشكاة', ['#13235A', '#A8821F', '#F4F1E8']], ['sky', 'أزرق', ['#17497F', '#B85F10', '#F1F5F9']], ['rose', 'عنّابي', ['#74283A', '#9C6E1C', '#F8F2EF']], ['dark', 'ليلي داكن', ['#111719', '#4CC3B8', '#F2B54E']], ['contrast', 'تباين عالٍ', ['#000000', '#FFFFFF', '#9A4A00']]];
+const curTheme = () => { try { return localStorage.getItem('diary_theme') || S.settings?.data?.theme || 'olive'; } catch (e) { return S.settings?.data?.theme || 'olive'; } };
+function setTheme(t, save) {
+  document.documentElement.setAttribute('data-theme', t);
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--hero').trim() || '#0F5C5A';
+  try { localStorage.setItem('diary_theme', t); } catch (e) {}
+  if (save && S.user) { S.settings.data = { ...(S.settings.data || {}), theme: t }; sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data }).then(() => {}); }
+}
+try { setTheme(localStorage.getItem('diary_theme') || 'olive'); } catch (e) {}
+
 /* ---------------- state ---------------- */
 const S = {
   user: null, view: 'today', day: todayIso(), month: null,
@@ -217,12 +229,21 @@ async function testPush() {
 
 /* ---------------- rendering ---------------- */
 const app = () => $('#app');
-function shell(inner, { fab = true } = {}) {
-  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'البحث']];
+const NAVI = {
+  today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><circle cx="12" cy="15" r="1.8" fill="currentColor"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h2M12 14h2M16 14h0M8 18h2M12 18h2"/></svg>',
+  upcoming: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>',
+};
+/* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
+function shell(inner, { actions = [] } = {}) {
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'البحث'], ['settings', 'الإعدادات']];
+  app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `${inner}
-    ${fab ? `<button class="fab" id="fab" aria-label="إضافة">${ICON.plus}</button>` : ''}
-    <nav class="nav">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${S.view === k ? 'on' : ''}"><span class="ind"></span>${n}</button>`).join('')}</nav>`;
-  app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab));
+    ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
+    <nav class="nav" aria-label="التنقل">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${S.view === k ? 'on' : ''}" ${S.view === k ? 'aria-current="page"' : ''}>${NAVI[k]}${n}</button>`).join('')}</nav>`;
+  app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab, b.dataset.tab === 'today' ? { day: todayIso() } : {}));
   const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openEntry({ day: S.day }));
 }
 function go(view, opts = {}) { S.view = view; Object.assign(S, opts); render(); window.scrollTo(0, 0); }
@@ -251,17 +272,9 @@ async function renderToday() {
   dayEv.sort((a, b) => a.at - b.at);
   shell(`
     <header class="hero">
-      <div class="hero-top">
-        <button class="icon-btn" id="menu" aria-label="الإعدادات">${ICON.menu}</button>
-        <span class="hero-brand">دفتر الأيام</span>
-        <button class="icon-btn" id="srch" aria-label="بحث">${ICON.search}</button>
-      </div>
-      <div class="daynav">
-        <button class="icon-btn" id="dprev" aria-label="اليوم السابق">${ICON.prev}</button>
-        <h1>${fmtWeekday.format(d)} ${fmtDayMonth.format(d)}</h1>
-        <button class="icon-btn" id="dnext" aria-label="اليوم التالي">${ICON.next}</button>
-      </div>
-      <div class="hero-sub">${hijri(d)} · ${d.getFullYear()} م ${isToday ? '' : '<button class="today-link" id="gotoday">العودة لليوم</button>'}</div>
+      <span class="hero-brand">دفتر الأيام${isToday ? '' : ' — ' + (S.day > todayIso() ? 'يوم قادم' : 'يوم سابق')}</span>
+      <h1>${fmtWeekday.format(d)} ${fmtDayMonth.format(d)}</h1>
+      <div class="hero-sub">${hijri(d)} · ${d.getFullYear()} م</div>
       <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(place?.text || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
     </header>
     <main class="main">
@@ -273,9 +286,7 @@ async function renderToday() {
       </div>
       ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div style="display:flex;flex-direction:column;gap:8px">${dayEv.map(evRow).join('')}</div>` : ''}
       ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)}${o.ev.all_day ? '' : ' — ' + fmtTime.format(o.at)}</span>`).join('')}</div></div>` : ''}
-    </main>`);
-  $('#menu').onclick = () => go('settings');
-  $('#srch').onclick = () => go('search');
+    </main>`, { actions: [['dprev', 'السابق'], ...(isToday ? [] : [['gotoday', 'اليوم']]), ['dnext', 'التالي'], ['fab', S.day > todayIso() ? '+ موعد' : '+ إضافة', 'primary']] });
   $('#dprev').onclick = () => go('today', { day: iso(addDays(d, -1)) });
   $('#dnext').onclick = () => go('today', { day: iso(addDays(d, 1)) });
   const gt = $('#gotoday'); if (gt) gt.onclick = () => go('today', { day: todayIso() });
@@ -302,27 +313,22 @@ async function renderCalendar() {
   for (let n = 1; n <= last.getDate(); n++) {
     const d = new Date(first.getFullYear(), first.getMonth(), n); const k = iso(d); const hp = hParts(d);
     const hl = hp.day === 1 ? new Intl.DateTimeFormat(HIJ, { month: 'short' }).format(d) : hp.day;
-    const dots = [...(byDay[k] || [])].slice(0, 3).map((c) => `<span style="background:${k === todayIso() ? '#fff' : cat(c).color}"></span>`).join('');
+    const dots = [...(byDay[k] || [])].slice(0, 3).map((c) => `<span style="background:${k === todayIso() ? 'var(--on-primary)' : cat(c).color}"></span>`).join('');
     cells.push(`<button class="cell ${k === todayIso() ? 'today' : ''} ${evDays.has(k) ? 'event' : ''}" data-day="${k}" aria-label="${fmtFull.format(d)}"><span class="g">${n}</span><span class="h">${hl}</span><span class="dots">${dots}</span></button>`);
   }
   const h1 = hParts(first), h2 = hParts(last);
   const hm = new Intl.DateTimeFormat(HIJ, { month: 'long' });
   shell(`
-    <div class="page-head"><h1>التقويم</h1><button class="btn small sec" id="tm">هذا الشهر</button></div>
     <main class="main">
-      <div class="cal-head">
-        <button class="icon-btn light" id="mprev" aria-label="الشهر السابق">${ICON.prev}</button>
-        <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
-        <button class="icon-btn light" id="mnext" aria-label="الشهر التالي">${ICON.next}</button>
-      </div>
+      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
       <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal">${cells.join('')}</div>
       <div class="legend">${S.cats.map((c) => `<span><span class="dot sm" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('')}<span><span class="dot sm" style="background:var(--accent)"></span>إطار برتقالي = موعد</span></div>
       <p class="hint">اضغط على أي يوم لفتحه وتسجيل أحداثه.</p>
-    </main>`);
+    </main>`, { actions: [['mprev', 'السابق'], ['thism', 'هذا الشهر'], ['mnext', 'التالي'], ['fab', '+ موعد', 'primary']] });
   $('#mprev').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() - 1, 1)) });
   $('#mnext').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() + 1, 1)) });
-  $('#tm').onclick = () => go('calendar', { month: null });
+  $('#thism').onclick = () => go('calendar', { month: null });
   app().querySelectorAll('[data-day]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.day }));
 }
 
@@ -333,10 +339,10 @@ function renderUpcoming() {
   const gname = (o) => o.past ? 'فات موعدها — هل تمت؟' : o.at <= wkEnd ? 'هذا الأسبوع' : o.at <= addDays(wkEnd, 7) ? 'الأسبوع القادم' : fmtMonthYear.format(o.at);
   for (const o of list) { const g = gname(o); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); if (grp.items.length < 30) grp.items.push(o); }
   shell(`
-    <div class="page-head"><h1>القادم</h1><button class="btn small accent" id="addev">+ موعد</button></div>
+    <div class="page-head"><h1>القادم</h1></div>
     <main class="main">
       ${groups.length ? groups.map((g) => `<div class="group-title">${esc(g.g)}</div>${g.items.map(evRow).join('')}`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
-    </main>`);
+    </main>`, { actions: [['addev', '+ موعد جديد', 'primary']] });
   $('#addev').onclick = () => openEvent();
   app().querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => openEvent(S.events.find((e) => e.id === b.dataset.ev)));
   app().querySelectorAll('[data-done]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); markDone(S.events.find((x) => x.id === b.dataset.done), b.dataset.log === '1'); });
@@ -355,6 +361,7 @@ async function markDone(ev, log) {
     must(await sb.from('diary_entries').insert({ day: iso(at), at_time: ev.all_day ? null : `${pad(at.getHours())}:${pad(at.getMinutes())}`, category: ev.category, text: ev.title, people: ev.people || [], note: ev.note, event_id: ev.id }));
   }
   must(await sb.from('diary_events').update({ done: true }).eq('id', ev.id));
+  await sb.from('diary_occ').update({ done: true, done_at: new Date().toISOString() }).eq('event_id', ev.id).eq('done', false);
   ev.done = true; toast(log ? 'سُجِّل في يومياتك' : 'تم الإخفاء'); render();
 }
 
@@ -373,7 +380,7 @@ async function renderSearch() {
     <main class="main">
       <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل يومياتك…" aria-label="ابحث في يومياتك" value="${esc(S.q || '')}">${ICON.search}</form>
       <div id="results"></div>
-      <div class="memory"><h2 class="section-title" style="color:#fff">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
+      <div class="memory"><h2 class="section-title" style="color:var(--hero-ink)">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
         ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -413,8 +420,12 @@ async function renderSearch() {
 /* ---- Settings ---- */
 function renderSettings() {
     shell(`
-    <div class="page-head"><h1>الإعدادات</h1><button class="btn small sec" id="back">رجوع</button></div>
+    <div class="page-head"><h1>الإعدادات</h1></div>
     <main class="main">
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">ألوان التطبيق</h2>
+        <div class="themes">${THEMES.map(([k, n, c]) => `<button class="theme-opt ${curTheme() === k ? 'on' : ''}" data-theme-pick="${k}" aria-pressed="${curTheme() === k}"><span class="sw">${c.map((x) => `<span style="background:${x}"></span>`).join('')}</span>${n}</button>`).join('')}</div>
+      </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">المكان المعتاد</h2>
         <p class="hint" style="margin:0">يُسجَّل تلقائيًا في كل يوم لم تسجّل فيه مكانًا (حتى لو لم تفتح التطبيق يومها)، وتغيّره من «أنا اليوم في» بلمسة.</p>
@@ -422,6 +433,7 @@ function renderSettings() {
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">تنبيهات المواعيد</h2>
+        <label class="toggle">كرّر التنبيه كل ساعتين بعد حلول الموعد حتى أضغط «تم»<input type="checkbox" id="nag" ${S.settings.data?.nag === false ? '' : 'checked'}></label>
         <p class="hint" style="margin:0" id="pst">جارٍ التحقق…</p>
         <div class="btns"><button class="btn small" id="pon">تفعيل التنبيهات على هذا الجهاز</button><button class="btn small sec" id="ptest">تجربة التنبيه</button></div>
         <p class="hint" style="margin:0">فعّلها على كل جهاز تريد أن يصلك عليه التذكير (الهاتف والحاسب). يصل التذكير في وقته حتى والتطبيق مغلق، بالجرس أو الاهتزاز أو كتنبيه مكتوب حسب اختيارك في كل موعد. على الهاتف: ثبّت التطبيق على الشاشة الرئيسية من قائمة Chrome ← «إضافة إلى الشاشة الرئيسية».</p>
@@ -450,7 +462,8 @@ function renderSettings() {
       ${MISHKAT}
       <p class="credit">${esc(S.user?.email || '')}</p>
     </main>`, { fab: false });
-  $('#back').onclick = () => go('today');
+  app().querySelectorAll('[data-theme-pick]').forEach((b) => b.onclick = () => { setTheme(b.dataset.themePick, true); renderSettings(); });
+  $('#nag').onchange = async (e) => { S.settings.data = { ...(S.settings.data || {}), nag: e.target.checked }; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data })); toast('تم الحفظ'); };
   $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $('#defplace').onchange = async (e) => { const v = e.target.value || null; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: v })); S.settings.default_place = v; toast('تم الحفظ'); };
   const showPst = async () => { const st = await pushStatus().catch(() => 'unsupported'); $('#pst').textContent = st === 'on' ? '✓ التنبيهات مفعّلة على هذا الجهاز.' : st === 'unsupported' ? 'هذا المتصفح لا يدعم التنبيهات.' : 'التنبيهات غير مفعّلة على هذا الجهاز بعد.'; $('#pon').style.display = st === 'on' ? 'none' : ''; };
@@ -467,7 +480,7 @@ function listCard(title, kind) {
   const items = kind === 'cats' ? S.cats.map((c) => `<div class="list-row"><input type="color" class="color-in" value="${c.color}" data-ccolor="${c.id}" aria-label="لون ${esc(c.name)}"><input class="input" style="height:40px" value="${esc(c.name)}" data-cname="${c.id}" aria-label="اسم الفئة"></div>`).join('')
     : (kind === 'person' ? S.people : S.places).map((p) => `<div class="list-row"><span class="name">${esc(p)}</span><button class="x" data-del="${kind}" data-name="${esc(p)}" aria-label="حذف ${esc(p)}">✕</button></div>`).join('');
   return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><h2 class="section-title">${title}</h2>${items}
-    <form class="list-row" data-add="${kind}" style="background:#F6F1E7"><input class="input" style="height:40px" placeholder="${kind === 'cats' ? 'فئة جديدة' : kind === 'person' ? 'اسم جديد' : 'مكان جديد'}" aria-label="إضافة"><button class="btn small">إضافة</button></form></div>`;
+    <form class="list-row" data-add="${kind}" style="background:var(--bg)"><input class="input" style="height:40px" placeholder="${kind === 'cats' ? 'فئة جديدة' : kind === 'person' ? 'اسم جديد' : 'مكان جديد'}" aria-label="إضافة"><button class="btn small">إضافة</button></form></div>`;
 }
 function bindLists() {
   app().querySelectorAll('[data-cname]').forEach((i) => i.onchange = async () => { must(await sb.from('diary_categories').update({ name: i.value.trim() }).eq('id', i.dataset.cname)); S.catMap[i.dataset.cname].name = i.value.trim(); toast('تم الحفظ'); });
@@ -633,14 +646,14 @@ async function gcalImport(token) {
     <div id="gcnote"></div>
     ${cals.length > 1 ? `<div class="field"><label for="gcs">التقويم</label><select class="input" id="gcs">${cals.map((c) => `<option value="${esc(c.id)}" ${c.id === calId ? 'selected' : ''}>${esc(c.summaryOverride || c.summary)}</option>`).join('')}</select></div>` : ''}
     <div id="gcl" style="display:flex;flex-direction:column;gap:8px"></div>
-    <div class="btns"><button class="btn" id="ok">نقل المحدد</button><button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">نقل المحدد</button><button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     const draw = () => {
       const nNew = items.filter((x) => !x.dup).length, nDup = items.length - nNew;
       $('#gcnote').innerHTML = nDup ? `<div class="banner"><div class="lines"><span>${nNew ? `${nNew} موعد جديد، و` : ''}${nDup} موعد موجود في التطبيق بالفعل${nNew ? '' : ' — كل مواعيد هذا التقويم منقولة'}.</span><span>المواعيد الموجودة غير محددة حتى لا تتكرر؛ حدّد أيًّا منها إن أردت تحديثه بنسخة Google.</span></div></div>` : '';
       $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد';
       $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px">
         <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px;flex-shrink:0">
-        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:#8A5A12">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
+        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:var(--warm-ink)">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
         ${`<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
       document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد'; });
       document.querySelectorAll('[data-gc]').forEach((c) => c.onchange = () => { items[+c.dataset.gc].category = c.value; });
@@ -672,14 +685,14 @@ function sheet(html, bind) {
   root.querySelector('input,select,textarea,button')?.focus({ preventScroll: true });
   return close;
 }
-function chipsHtml(list, sel, attr, soft = false) { return list.map(([v, n, color]) => `<button type="button" class="chip ${soft ? 'soft' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${color ? `<span class="dot sm" style="background:${sel.includes(v) ? '#fff' : color}"></span>` : ''}${esc(n)}</button>`).join(''); }
+function chipsHtml(list, sel, attr, soft = false) { return list.map(([v, n, color]) => `<button type="button" class="chip ${soft ? 'soft' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${color ? `<span class="dot sm" style="background:${sel.includes(v) ? 'var(--on-primary)' : color}"></span>` : ''}${esc(n)}</button>`).join(''); }
 
 function openPlace(entry) {
   const cur = entry?.text || '';
   sheet(`<h2>أين كنت ${S.day === todayIso() ? 'اليوم' : 'في هذا اليوم'}؟</h2>
     <div class="chips">${chipsHtml(S.places.map((p) => [p, p]), [cur], 'pl')}</div>
     <div class="field"><label for="plx">أو اكتب المكان / التنقل</label><input class="input" id="plx" value="${esc(cur)}" placeholder="مثال: القاهرة - مواصلات"></div>
-    <div class="btns"><button class="btn" id="ok">حفظ</button>${entry ? '<button class="btn warn" id="del">حذف</button>' : ''}<button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${entry ? '<button class="btn warn" id="del">حذف</button>' : ''}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     document.querySelectorAll('[data-pl]').forEach((b) => b.onclick = () => { $('#plx').value = b.dataset.pl; document.querySelectorAll('[data-pl]').forEach((x) => x.classList.toggle('on', x === b)); });
     $('#cancel').onclick = close;
     const del = $('#del'); if (del) del.onclick = async () => { must(await sb.from('diary_entries').delete().eq('id', entry.id)); close(); render(); };
@@ -705,7 +718,7 @@ async function openEntry(e = {}) {
       <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div></div>
     <div class="field"><label for="nt">ملاحظة</label><textarea class="input" id="nt">${esc(e.note || '')}</textarea></div>
     <div class="row2"><div class="field"><label for="dy">التاريخ</label><input class="input" id="dy" type="date" value="${e.day || S.day}"></div><div></div></div>
-    <div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     const drawSugs = () => {
       const q = $('#tx').value.trim(); const list = (sugs[sel] || []).filter((t) => !q || t.includes(q)).slice(0, 6);
       $('#sg').innerHTML = list.map((t) => `<button type="button" class="sug" data-s="${esc(t)}">${esc(t)}</button>`).join('');
@@ -743,8 +756,8 @@ function openEvent(ev = null, preset = {}) {
     <div class="field"><span class="lbl">الفئة</span><div class="chips" id="ec"></div></div>
     <div class="row2"><div class="field"><label for="ep">المكان</label><input class="input" id="ep" value="${esc(ev?.place || '')}" list="plist"><datalist id="plist">${S.places.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div><div></div></div>
     <div class="field"><label for="en">ملاحظة</label><textarea class="input" id="en">${esc(ev?.note || '')}</textarea></div>
-    <div class="btns"><button class="btn" id="ok">حفظ الموعد</button><button class="btn sec" id="cancel">إلغاء</button></div>
-    ${isNew ? '' : `<div class="btns"><a class="btn small sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev)}">أضف إلى تقويم Google</a><button class="btn small warn" id="del">حذف</button></div>`}`, (close) => {
+    <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ الموعد</button><button class="btn sec" id="cancel">إلغاء</button></div>
+    ${isNew ? '' : `<div class="btns"><a class="btn small sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev)}">أضف إلى تقويم Google</a><button class="btn small warn" id="del">حذف</button></div>`}</div>`, (close) => {
     const hj = () => { const v = $('#ed').value; if (v) $('#ehj').textContent = 'الموافق: ' + fmtFull.format(fromIso(v)) + ' — ' + hijri(fromIso(v)); };
     $('#ed').oninput = hj; hj();
     const draw = () => {
@@ -788,6 +801,42 @@ async function backfillPlace() {
   if (rows.length) must(await sb.from('diary_entries').insert(rows));
 }
 
+
+/* رسالة على الشاشة لكل موعد حلّ ولم يُضغط «تم» — تعود كل ساعتين */
+const SNOOZE_MS = 2 * 3600 * 1000;
+const snoozes = () => { try { return JSON.parse(localStorage.getItem('diary_snooze') || '{}'); } catch (e) { return {}; } };
+function snooze(ack) { const m = snoozes(); m[ack] = Date.now() + SNOOZE_MS; for (const k in m) if (m[k] < Date.now() - 864e5) delete m[k]; try { localStorage.setItem('diary_snooze', JSON.stringify(m)); } catch (e) {} }
+let alarmOpen = false;
+async function checkAlarms() {
+  if (!S.user || alarmOpen || S.settings.data?.nag === false) return;
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data } = await sb.from('diary_occ').select('*').eq('done', false).gte('occurrence_at', since).lte('occurrence_at', new Date().toISOString());
+  const sn = snoozes();
+  const due = (data || []).map((o) => ({ o, ev: S.events.find((e) => e.id === o.event_id) })).filter((x) => x.ev && !(x.ev.done && x.ev.repeat === 'none') && !(sn[x.o.ack] > Date.now()));
+  if (!due.length) return;
+  alarmOpen = true; localAlert(due[0].ev.alert_modes);
+  const root = document.createElement('div'); root.className = 'alarm'; root.setAttribute('role', 'alertdialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'alarm-t');
+  const draw = () => {
+    root.innerHTML = `<div class="box"><h2 id="alarm-t">${ICON.bell} حان الموعد</h2>
+      ${due.map((x, i) => { const at = new Date(x.o.occurrence_at); return `<div class="item"><b>${esc(x.ev.title)}</b><span>${fmtFull.format(at)}${x.ev.all_day ? '' : ' — ' + fmtTime.format(at)} · ${relLabel(at)}</span>
+        <div class="btns"><button class="btn" data-adone="${i}">تم ✓</button><button class="btn sec" data-alog="${i}">تم وسجّله في يومياتي</button></div></div>`; }).join('')}
+      <button class="btn sec" id="alater">ذكّرني بعد ساعتين</button></div>`;
+    const finish = async (i, log) => {
+      const x = due[i];
+      must(await sb.from('diary_occ').update({ done: true, done_at: new Date().toISOString() }).eq('ack', x.o.ack));
+      if (x.ev.repeat === 'none') { must(await sb.from('diary_events').update({ done: true }).eq('id', x.ev.id)); x.ev.done = true; }
+      if (log) { const at = new Date(x.o.occurrence_at); must(await sb.from('diary_entries').insert({ day: iso(at), at_time: x.ev.all_day ? null : `${pad(at.getHours())}:${pad(at.getMinutes())}`, category: x.ev.category, text: x.ev.title, people: x.ev.people || [], note: x.ev.note, event_id: x.ev.id })); }
+      due.splice(i, 1); toast(log ? 'تم وسُجِّل في يومياتك' : 'تم');
+      if (due.length) draw(); else { root.remove(); alarmOpen = false; render(); }
+    };
+    root.querySelectorAll('[data-adone]').forEach((b) => b.onclick = () => finish(+b.dataset.adone, false));
+    root.querySelectorAll('[data-alog]').forEach((b) => b.onclick = () => finish(+b.dataset.alog, true));
+    root.querySelector('#alater').onclick = () => { due.forEach((x) => snooze(x.o.ack)); root.remove(); alarmOpen = false; };
+    root.querySelector('button')?.focus();
+  };
+  draw(); document.body.appendChild(root);
+}
+
 /* ---------------- auth & boot ---------------- */
 function renderLogin(msg = '') {
   app().innerHTML = `<div class="login">
@@ -811,6 +860,7 @@ async function realBoot() {
     return;
   }
   await loadBase();
+  if (S.settings.data?.theme && S.settings.data.theme !== curTheme()) setTheme(S.settings.data.theme);
   await backfillPlace().catch((e) => console.warn(e));
   if (new URLSearchParams(location.search).has('gsheet')) {
     history.replaceState(null, '', location.pathname);
@@ -823,8 +873,8 @@ async function realBoot() {
     const tok = (await sb.auth.getSession()).data.session?.provider_token;
     if (tok) gcalImport(tok); else toast('لم يصل إذن Google. حاول مرة أخرى.');
   } else render();
-  checkReminders(); setInterval(checkReminders, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); } });
+  checkReminders(); checkAlarms().catch(() => {}); setInterval(() => { checkReminders(); checkAlarms().catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); checkAlarms().catch(() => {}); } });
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && !S.user) boot().catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
