@@ -616,32 +616,41 @@ async function gcalImport(token) {
   const load = async () => {
     const res = await gapi(token, `/calendars/${encodeURIComponent(calId)}/events?singleEvents=false&showDeleted=false&maxResults=250&timeMin=${encodeURIComponent(new Date().toISOString())}`);
     items = (res.items || []).filter((e) => e.status !== 'cancelled' && !e.recurringEventId).map((e) => mapGcal(e, res.defaultReminders || [])).filter(Boolean);
-    items.forEach((x) => { x.pick = !existing.has(x.gcal_id); x.dup = existing.has(x.gcal_id); });
+    const nowD = new Date();
+    items.forEach((x) => { x.pick = !existing.has(x.gcal_id); x.dup = existing.has(x.gcal_id); x.next = occurrences(x, addDays(nowD, -1), addDays(nowD, 800))[0] || new Date(x.starts_at); });
+    items.sort((a, b) => a.next - b.next);
   };
   try { await load(); } catch (e) { toast(e.message); return; }
   const repText = (x) => x.repeat === 'none' ? 'مرة واحدة' : x.repeat === 'every_n_days' ? `كل ${x.repeat_every} يوم` : x.repeat === 'monthly' && x.repeat_every > 1 ? `كل ${x.repeat_every} أشهر` : REPEAT.find((r) => r[0] === x.repeat)[1];
   sheet(`<h2>استيراد من Google Calendar</h2>
     <p class="hint" style="margin:0">اختر المواعيد التي تريد نقلها، وحدد فئة كل موعد. لن يتغير شيء في تقويم Google.</p>
+    <div id="gcnote"></div>
     ${cals.length > 1 ? `<div class="field"><label for="gcs">التقويم</label><select class="input" id="gcs">${cals.map((c) => `<option value="${esc(c.id)}" ${c.id === calId ? 'selected' : ''}>${esc(c.summaryOverride || c.summary)}</option>`).join('')}</select></div>` : ''}
     <div id="gcl" style="display:flex;flex-direction:column;gap:8px"></div>
     <div class="btns"><button class="btn" id="ok">نقل المحدد</button><button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
     const draw = () => {
-      $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px;${x.dup ? 'opacity:.55' : ''}">
-        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} ${x.dup ? 'disabled' : ''} style="width:20px;height:20px;margin-top:2px">
-        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">${fmtFull.format(new Date(x.starts_at))} — ${fmtTime.format(new Date(x.starts_at))} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}${x.dup ? ' · منقول من قبل' : ''}</span></span></label>
-        ${x.dup ? '' : `<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
-      document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; });
+      const nNew = items.filter((x) => !x.dup).length, nDup = items.length - nNew;
+      $('#gcnote').innerHTML = nDup ? `<div class="banner"><div class="lines"><span>${nNew ? `${nNew} موعد جديد، و` : ''}${nDup} موعد موجود في التطبيق بالفعل${nNew ? '' : ' — كل مواعيد هذا التقويم منقولة'}.</span><span>المواعيد الموجودة غير محددة حتى لا تتكرر؛ حدّد أيًّا منها إن أردت تحديثه بنسخة Google.</span></div></div>` : '';
+      $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد';
+      $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px">
+        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px;flex-shrink:0">
+        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:#8A5A12">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
+        ${`<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
+      document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد'; });
       document.querySelectorAll('[data-gc]').forEach((c) => c.onchange = () => { items[+c.dataset.gc].category = c.value; });
     };
     draw();
     const sel = $('#gcs'); if (sel) sel.onchange = async () => { calId = sel.value; $('#gcl').innerHTML = '<div class="hint">جارٍ التحميل…</div>'; try { await load(); } catch (e) { toast(e.message); } draw(); };
     $('#cancel').onclick = close;
     $('#ok').onclick = async () => {
-      const rows = items.filter((x) => x.pick && !x.dup).map(({ pick, dup, approx, ...r }) => r);
-      if (!rows.length) { toast('لم تختر أي موعد'); return; }
-      const ins = must(await sb.from('diary_events').insert(rows).select());
+      const clean = ({ pick, dup, approx, next, ...r }) => r;
+      const rows = items.filter((x) => x.pick && !x.dup).map(clean);
+      const upd = items.filter((x) => x.pick && x.dup).map(clean);
+      if (!rows.length && !upd.length) { toast('لم تختر أي موعد'); return; }
+      const ins = rows.length ? must(await sb.from('diary_events').insert(rows).select()) : [];
+      for (const u of upd) { const old = S.events.find((e) => e.gcal_id === u.gcal_id); if (!old) continue; const { gcal_id, ...ch } = u; must(await sb.from('diary_events').update({ ...ch, done: false }).eq('id', old.id)); Object.assign(old, ch, { done: false }); }
       S.events.push(...ins); S.events.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
-      close(); toast(`تم نقل ${ins.length} موعد`); go('upcoming');
+      close(); toast([ins.length ? `نُقل ${ins.length} موعد` : '', upd.length ? `حُدّث ${upd.length} موعد` : ''].filter(Boolean).join(' و')); go('upcoming');
       pushStatus().then((st) => { if (st === 'off') enablePush().catch(() => {}); }).catch(() => {});
     };
   });
