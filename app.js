@@ -1,0 +1,758 @@
+// دفتر الأيام — مشكاة
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+
+const SUPABASE_URL = 'https://uakmtakkctlkjvuityug.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_qHWTZdtAJgTlYMmYuGq2mA_6nE8nX-J';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ---------------- helpers ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const todayIso = () => iso(new Date());
+const L = 'ar-EG-u-nu-latn';
+const fmtWeekday = new Intl.DateTimeFormat(L, { weekday: 'long' });
+const fmtDayMonth = new Intl.DateTimeFormat(L, { day: 'numeric', month: 'long' });
+const fmtMonthYear = new Intl.DateTimeFormat(L, { month: 'long', year: 'numeric' });
+const fmtFull = new Intl.DateTimeFormat(L, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const fmtTime = new Intl.DateTimeFormat(L, { hour: 'numeric', minute: '2-digit' });
+const HIJ = 'ar-SA-u-ca-islamic-umalqura-nu-latn';
+const fmtHijri = new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtHijriDM = new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'long' });
+const hParts = (d) => { const p = {}; for (const x of new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d)) p[x.type] = +x.value || x.value; return p; };
+const hijri = (d) => fmtHijri.format(d).replace(/\s*هـ$/, '') + ' هـ';
+const timeLabel = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return fmtTime.format(d); };
+const WD = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+
+// الألف في أول الكلمة بدون همزة (اختيار صاحب الدفتر)
+const nh = (t) => t == null ? t : String(t).replace(/(^|[\s(«"/،,\-])(و?)[أإ]/g, '$1$2ا');
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+function must(res) { if (res.error) { console.error(res.error); throw new Error(res.error.message); } return res.data; }
+const ICON = {
+  search: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  pin: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  plus: '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  bell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>',
+  menu: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  next: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>',
+  prev: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
+  google: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>',
+};
+
+const MISHKAT = `<a class="mishkat" href="https://mishkatapps.github.io/" target="_blank" rel="noopener"><img src="icons/mishkat-logo.png" alt="شعار مشكاة"><span class="mt"><span class="m1">من تطبيقات</span><span class="m2">مشكاة</span><span class="m3">برمجيات نافعة للهاتف والحاسب</span></span></a>`;
+
+/* ---------------- state ---------------- */
+const S = {
+  user: null, view: 'today', day: todayIso(), month: null,
+  cats: [], catMap: {}, people: [], places: [], settings: { default_place: null, data: {} },
+  events: [], sugs: null,
+};
+const cat = (id) => S.catMap[id] || { id, name: id, color: '#5E6B70' };
+const tint = (hex) => hex + '22';
+
+/* ---------------- data ---------------- */
+async function loadBase() {
+  const [c, l, st, ev] = await Promise.all([
+    sb.from('diary_categories').select('*').order('sort'),
+    sb.from('diary_lists').select('*').order('sort'),
+    sb.from('diary_settings').select('*').maybeSingle(),
+    sb.from('diary_events').select('*').order('starts_at'),
+  ]);
+  S.cats = must(c) || [];
+  if (!S.cats.length) await seedDefaults();
+  S.catMap = Object.fromEntries(S.cats.map((x) => [x.id, x]));
+  const lists = must(l) || [];
+  S.people = lists.filter((x) => x.kind === 'person').map((x) => x.name);
+  S.places = lists.filter((x) => x.kind === 'place').map((x) => x.name);
+  S.settings = must(st) || { default_place: null, data: {} };
+  S.events = must(ev) || [];
+}
+async function seedDefaults() {
+  const d = [['place', 'المكان والتنقل', '#0F5C5A'], ['family', 'العائلة والزيارات', '#6B4FA0'], ['work', 'العمل والجامعة', '#2F6FB0'], ['health', 'الصحة', '#B5483B'], ['worship', 'العبادات والمناسبات', '#3E7C3A'], ['money', 'المصروفات', '#B07A1F'], ['errands', 'المشاوير والأوراق', '#5E6B70'], ['note', 'ملاحظات أخرى', '#3B4649']];
+  S.cats = must(await sb.from('diary_categories').insert(d.map(([id, name, color], i) => ({ id, name, color, sort: i + 1 }))).select());
+}
+async function dayEntries(day) {
+  return must(await sb.from('diary_entries').select('*').eq('day', day).order('ord').order('at_time', { nullsFirst: true }).order('created_at')) || [];
+}
+async function loadSugs() {
+  if (S.sugs) return S.sugs;
+  const rows = must(await sb.from('diary_entries').select('text,category').order('day', { ascending: false }).limit(3000)) || [];
+  const m = {};
+  for (const r of rows) { (m[r.category] ||= {}); m[r.category][r.text] = (m[r.category][r.text] || 0) + 1; }
+  S.sugs = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Object.entries(v).sort((a, b) => b[1] - a[1]).map((x) => x[0])]));
+  return S.sugs;
+}
+
+/* ---------------- events & reminders ---------------- */
+function sameHijriDay(d, base, yearly) { const a = hParts(d), b = hParts(base); return a.day === b.day && (!yearly || a.month === b.month); }
+function occurrences(ev, from, to) {
+  const base = new Date(ev.starts_at); const out = [];
+  const withTime = (d) => { const x = new Date(d); x.setHours(base.getHours(), base.getMinutes(), 0, 0); return x; };
+  if (ev.repeat === 'none') { if (base >= from && base <= to) out.push(base); return out; }
+  if (ev.repeat === 'hijri_monthly' || ev.repeat === 'hijri_yearly') {
+    for (let d = new Date(Math.max(from, base)); d <= to; d = addDays(d, 1)) {
+      const x = withTime(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
+      if (x >= base && x >= from && sameHijriDay(x, base, ev.repeat === 'hijri_yearly')) out.push(x);
+    }
+    return out;
+  }
+  let d = new Date(base); let guard = 0;
+  const step = () => {
+    if (ev.repeat === 'weekly') d = addDays(d, 7);
+    else if (ev.repeat === 'every_n_days') d = addDays(d, Math.max(1, ev.repeat_every || 1));
+    else if (ev.repeat === 'monthly') { d = new Date(base); guard2++; d.setMonth(base.getMonth() + guard2 * Math.max(1, ev.repeat_every || 1)); }
+    else if (ev.repeat === 'yearly') { d = new Date(base); guard2++; d.setFullYear(base.getFullYear() + guard2); }
+    else d = new Date(8.64e15);
+  };
+  let guard2 = 0;
+  while (d <= to && guard++ < 2000) { if (d >= from) out.push(new Date(d)); step(); }
+  return out;
+}
+function upcoming(days = 120, back = 3) {
+  const now = new Date(); const from = addDays(new Date(now.getFullYear(), now.getMonth(), now.getDate()), -back); const to = addDays(now, days);
+  const list = [];
+  for (const ev of S.events) {
+    if (ev.done && ev.repeat === 'none') continue;
+    for (const at of occurrences(ev, from, to)) {
+      const past = at < now;
+      if (past && ev.repeat !== 'none') continue; // تكرار: لا نعرض الماضي
+      list.push({ ev, at, past });
+    }
+  }
+  return list.sort((a, b) => a.at - b.at);
+}
+function relLabel(at) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const d0 = new Date(at); d0.setHours(0, 0, 0, 0);
+  const n = Math.round((d0 - t0) / 864e5);
+  if (n === 0) return 'اليوم'; if (n === 1) return 'غدًا'; if (n === -1) return 'أمس';
+  if (n < 0) return `منذ ${-n} أيام`; if (n === 2) return 'بعد يومين'; if (n <= 10) return `بعد ${n} أيام`; return `بعد ${n} يومًا`;
+}
+const REMIND = [[0, 'وقت الموعد'], [15, '15 دقيقة'], [60, 'ساعة'], [120, 'ساعتين'], [1440, 'يوم'], [4320, '3 أيام'], [10080, 'أسبوع']];
+const REPEAT = [['none', 'مرة واحدة'], ['weekly', 'أسبوعيًا'], ['monthly', 'شهريًا'], ['yearly', 'سنويًا'], ['hijri_monthly', 'كل شهر هجري'], ['hijri_yearly', 'كل سنة هجرية'], ['every_n_days', 'كل عدد أيام']];
+const remindText = (ev) => { const r = (ev.remind_minutes || []).slice().sort((a, b) => b - a).map((m) => (REMIND.find((x) => x[0] === m) || [m, durText(m)])[1]); const rep = ev.repeat !== 'none' ? ' · ' + (ev.repeat === 'every_n_days' ? `كل ${ev.repeat_every} يوم` : ev.repeat === 'monthly' && ev.repeat_every > 1 ? `كل ${ev.repeat_every} أشهر` : REPEAT.find((x) => x[0] === ev.repeat)[1]) : ''; const am = (ev.alert_modes || ALERTS.map((a) => a[0])).map((m) => (ALERTS.find((a) => a[0] === m) || [m, m])[1]).join('، '); return (r.length ? 'تذكير: ' + r.map((x) => x === 'وقت الموعد' ? x : 'قبلها ' + x).join(' + ') + (am ? ` (${am})` : '') : 'بدون تذكير') + rep; };
+function durText(m) {
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60; const parts = [];
+  if (d) parts.push(d === 1 ? 'يوم' : d === 2 ? 'يومين' : d > 10 ? `${d} يومًا` : `${d} أيام`);
+  if (h) parts.push(h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h > 10 ? `${h} ساعة` : `${h} ساعات`);
+  if (mi) parts.push(mi === 30 && h ? 'نصف' : `${mi} دقيقة`);
+  return parts.join(' و') || 'وقت الموعد';
+}
+const ALERTS = [['sound', 'جرس'], ['vibrate', 'اهتزاز'], ['text', 'تنبيه مكتوب']];
+
+function dueReminders() {
+  const now = new Date(); const out = [];
+  for (const o of upcoming(8, 0)) {
+    if (o.past) continue;
+    for (const m of o.ev.remind_minutes || []) {
+      const fire = new Date(o.at - m * 60000);
+      if (fire <= now) { out.push({ ...o, key: `${o.ev.id}|${o.at.toISOString()}|${m}`, m }); }
+    }
+  }
+  return out;
+}
+let seen = new Set(JSON.parse(localStorage.getItem('diary_seen') || '[]'));
+async function checkReminders() {
+  if (!S.user) return;
+  const due = dueReminders().filter((x) => !seen.has(x.key));
+  for (const d of due) {
+    seen.add(d.key);
+    const body = `${fmtFull.format(d.at)}${d.ev.all_day ? '' : ' — ' + fmtTime.format(d.at)}`;
+    try {
+      if ((await pushStatus().catch(() => 'off')) === 'on') { toast('تذكير: ' + d.ev.title + ' — ' + relLabel(d.at)); } // الخادم يرسل الإشعار
+      else if ('Notification' in window && Notification.permission === 'granted') {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (reg) reg.showNotification('تذكير: ' + d.ev.title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.key, dir: 'rtl', lang: 'ar' });
+        else new Notification('تذكير: ' + d.ev.title, { body });
+      } else toast('تذكير: ' + d.ev.title + ' — ' + relLabel(d.at));
+      localAlert(d.ev.alert_modes);
+    } catch (e) { toast('تذكير: ' + d.ev.title); }
+  }
+  try { localStorage.setItem('diary_seen', JSON.stringify([...seen].slice(-500))); } catch (e) {}
+}
+function gcalLink(ev, at) {
+  const s = at || new Date(ev.starts_at);
+  const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const dates = ev.all_day ? `${iso(s).replace(/-/g, '')}/${iso(addDays(s, 1)).replace(/-/g, '')}` : `${f(s)}/${f(new Date(+s + 3600000))}`;
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: ev.title, dates, details: (ev.note || '') + '\nمن دفتر الأيام', location: ev.place || '' });
+  return 'https://calendar.google.com/calendar/render?' + p.toString();
+}
+
+
+/* تنبيه داخل التطبيق: جرس (صوت) واهتزاز */
+function chime() {
+  try {
+    const C = new (window.AudioContext || window.webkitAudioContext)(); const t = C.currentTime;
+    [[880, 0], [1318.5, 0.18], [1760, 0.36]].forEach(([f, dt]) => { const o = C.createOscillator(), g = C.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(0.35, t + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.2); o.connect(g).connect(C.destination); o.start(t + dt); o.stop(t + dt + 1.3); });
+  } catch (e) {}
+}
+function localAlert(modes) {
+  modes = modes?.length ? modes : ['sound', 'vibrate', 'text'];
+  if (modes.includes('sound')) chime();
+  if (modes.includes('vibrate') && navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 600]);
+}
+const VAPID_PUBLIC = 'BNWo_uxKqEqlYewL3lNt-YccoqFX7U8LXdGgOufKAfrWULd6YhJkX6wXtOc7iPa4j251loR5HGkGdrFcI-nxteA';
+const b64u = (s) => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushStatus() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+  const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+  return sub ? 'on' : 'off';
+}
+async function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast('هذا المتصفح لا يدعم التنبيهات. جرّب Chrome على الهاتف.'); return false; }
+  const perm = await Notification.requestPermission(); if (perm !== 'granted') { toast('لم يُسمح بالإشعارات'); return false; }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+  const j = sub.toJSON();
+  must(await sb.from('diary_push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, device: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }));
+  return true;
+}
+async function testPush() {
+  localAlert();
+  const { data, error } = await sb.functions.invoke('diary-push', { body: { test: true } });
+  if (error) toast('تعذّر إرسال التجربة: ' + error.message); else toast(data?.sent ? 'أُرسل تنبيه تجريبي — سيظهر خلال ثوانٍ' : 'فعّل التنبيهات على هذا الجهاز أولًا');
+}
+
+/* ---------------- rendering ---------------- */
+const app = () => $('#app');
+function shell(inner, { fab = true } = {}) {
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'البحث']];
+  app().innerHTML = `${inner}
+    ${fab ? `<button class="fab" id="fab" aria-label="إضافة">${ICON.plus}</button>` : ''}
+    <nav class="nav">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${S.view === k ? 'on' : ''}"><span class="ind"></span>${n}</button>`).join('')}</nav>`;
+  app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab));
+  const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openEntry({ day: S.day }));
+}
+function go(view, opts = {}) { S.view = view; Object.assign(S, opts); render(); window.scrollTo(0, 0); }
+async function render() {
+  try {
+    if (S.view === 'today') await renderToday();
+    else if (S.view === 'calendar') await renderCalendar();
+    else if (S.view === 'upcoming') renderUpcoming();
+    else if (S.view === 'search') await renderSearch();
+    else if (S.view === 'settings') renderSettings();
+  } catch (e) { toast('تعذر التحميل: ' + e.message); }
+}
+
+/* ---- Today ---- */
+async function renderToday() {
+  const d = fromIso(S.day); const isToday = S.day === todayIso();
+  let entries = await dayEntries(S.day);
+  if (isToday && S.settings.default_place && !entries.some((e) => e.category === 'place')) {
+    const auto = must(await sb.from('diary_entries').insert({ day: S.day, category: 'place', text: S.settings.default_place, ord: 0, source: 'auto' }).select());
+    entries = [...auto, ...entries];
+  }
+  const place = entries.find((e) => e.category === 'place');
+  const soon = upcoming(7, 1).slice(0, 3);
+  shell(`
+    <header class="hero">
+      <div class="hero-top">
+        <button class="icon-btn" id="menu" aria-label="الإعدادات">${ICON.menu}</button>
+        <span class="hero-brand">دفتر الأيام</span>
+        <button class="icon-btn" id="srch" aria-label="بحث">${ICON.search}</button>
+      </div>
+      <div class="daynav">
+        <button class="icon-btn" id="dprev" aria-label="اليوم السابق">${ICON.prev}</button>
+        <h1>${fmtWeekday.format(d)} ${fmtDayMonth.format(d)}</h1>
+        <button class="icon-btn" id="dnext" aria-label="اليوم التالي">${ICON.next}</button>
+      </div>
+      <div class="hero-sub">${hijri(d)} · ${d.getFullYear()} م ${isToday ? '' : '<button class="today-link" id="gotoday">العودة لليوم</button>'}</div>
+      <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(place?.text || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
+    </header>
+    <main class="main">
+      <h2 class="section-title">سجّل بسرعة</h2>
+      <div class="grid4">${S.cats.map((c) => `<button class="qbtn" data-q="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name.split(' ')[0])}</button>`).join('')}</div>
+      <h2 class="section-title">أحداث ${isToday ? 'اليوم' : 'هذا اليوم'}</h2>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${entries.length ? entries.map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اختر فئة من الأعلى.</div>'}
+      </div>
+      ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)}${o.ev.all_day ? '' : ' — ' + fmtTime.format(o.at)}</span>`).join('')}</div></div>` : ''}
+    </main>`);
+  $('#menu').onclick = () => go('settings');
+  $('#srch').onclick = () => go('search');
+  $('#dprev').onclick = () => go('today', { day: iso(addDays(d, -1)) });
+  $('#dnext').onclick = () => go('today', { day: iso(addDays(d, 1)) });
+  const gt = $('#gotoday'); if (gt) gt.onclick = () => go('today', { day: todayIso() });
+  $('#place').onclick = () => openPlace(place);
+  app().querySelectorAll('[data-q]').forEach((b) => b.onclick = () => b.dataset.q === 'place' ? openPlace(place) : openEntry({ day: S.day, category: b.dataset.q }));
+  app().querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(entries.find((e) => e.id === b.dataset.entry)));
+}
+function entryRow(e) {
+  const c = cat(e.category);
+  const sub = [c.name, e.people?.length ? e.people.join('، ') : '', e.amount != null ? `${+e.amount} جنيه` : ''].filter(Boolean).join(' · ');
+  return `<button class="entry" data-entry="${e.id}"><span class="time">${timeLabel(e.at_time)}</span><span class="bar" style="background:${c.color}"></span><span class="body"><span class="t">${esc(e.text)}</span><span class="s">${esc(sub)}${e.note ? ' — ' + esc(e.note) : ''}</span></span></button>`;
+}
+
+/* ---- Calendar ---- */
+async function renderCalendar() {
+  const now = new Date(); const m = S.month || iso(new Date(now.getFullYear(), now.getMonth(), 1));
+  const first = fromIso(m); const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const rows = must(await sb.from('diary_entries').select('day,category').gte('day', iso(first)).lte('day', iso(last)).limit(5000)) || [];
+  const byDay = {}; for (const r of rows) (byDay[r.day] ||= new Set()).add(r.category);
+  const evDays = new Set(); for (const ev of S.events) for (const at of occurrences(ev, first, addDays(last, 1))) if (!(ev.done && ev.repeat === 'none')) evDays.add(iso(at));
+  const cells = []; for (let i = 0; i < first.getDay(); i++) cells.push('<span class="cell blank"></span>');
+  for (let n = 1; n <= last.getDate(); n++) {
+    const d = new Date(first.getFullYear(), first.getMonth(), n); const k = iso(d); const hp = hParts(d);
+    const hl = hp.day === 1 ? new Intl.DateTimeFormat(HIJ, { month: 'short' }).format(d) : hp.day;
+    const dots = [...(byDay[k] || [])].slice(0, 3).map((c) => `<span style="background:${k === todayIso() ? '#fff' : cat(c).color}"></span>`).join('');
+    cells.push(`<button class="cell ${k === todayIso() ? 'today' : ''} ${evDays.has(k) ? 'event' : ''}" data-day="${k}" aria-label="${fmtFull.format(d)}"><span class="g">${n}</span><span class="h">${hl}</span><span class="dots">${dots}</span></button>`);
+  }
+  const h1 = hParts(first), h2 = hParts(last);
+  const hm = new Intl.DateTimeFormat(HIJ, { month: 'long' });
+  shell(`
+    <div class="page-head"><h1>التقويم</h1><button class="btn small sec" id="tm">هذا الشهر</button></div>
+    <main class="main">
+      <div class="cal-head">
+        <button class="icon-btn light" id="mprev" aria-label="الشهر السابق">${ICON.prev}</button>
+        <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
+        <button class="icon-btn light" id="mnext" aria-label="الشهر التالي">${ICON.next}</button>
+      </div>
+      <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
+      <div class="cal">${cells.join('')}</div>
+      <div class="legend">${S.cats.map((c) => `<span><span class="dot sm" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('')}<span><span class="dot sm" style="background:var(--accent)"></span>إطار برتقالي = موعد</span></div>
+      <p class="hint">اضغط على أي يوم لفتحه وتسجيل أحداثه.</p>
+    </main>`);
+  $('#mprev').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() - 1, 1)) });
+  $('#mnext').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() + 1, 1)) });
+  $('#tm').onclick = () => go('calendar', { month: null });
+  app().querySelectorAll('[data-day]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.day }));
+}
+
+/* ---- Upcoming ---- */
+function renderUpcoming() {
+  const list = upcoming(400, 7);
+  const groups = []; const now = new Date(); const wkEnd = addDays(now, 7 - now.getDay());
+  const gname = (o) => o.past ? 'فات موعدها — هل تمت؟' : o.at <= wkEnd ? 'هذا الأسبوع' : o.at <= addDays(wkEnd, 7) ? 'الأسبوع القادم' : fmtMonthYear.format(o.at);
+  for (const o of list) { const g = gname(o); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); if (grp.items.length < 30) grp.items.push(o); }
+  shell(`
+    <div class="page-head"><h1>القادم</h1><button class="btn small accent" id="addev">+ موعد</button></div>
+    <main class="main">
+      ${groups.length ? groups.map((g) => `<div class="group-title">${esc(g.g)}</div>${g.items.map(evRow).join('')}`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
+    </main>`);
+  $('#addev').onclick = () => openEvent();
+  app().querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => openEvent(S.events.find((e) => e.id === b.dataset.ev)));
+  app().querySelectorAll('[data-done]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); markDone(S.events.find((x) => x.id === b.dataset.done), b.dataset.log === '1'); });
+}
+function evRow(o) {
+  const c = cat(o.ev.category);
+  return `<div class="ev" style="cursor:default"><button data-ev="${o.ev.id}" style="all:unset;display:flex;gap:12px;align-items:center;flex:1;cursor:pointer;min-width:0">
+    <span class="date" style="background:${tint(c.color)};color:${c.color}"><b>${o.at.getDate()}</b><small>${WD[o.at.getDay()]}</small></span>
+    <span class="body"><span class="t">${esc(o.ev.title)}</span><span class="s">${esc([o.ev.place, o.ev.all_day ? 'طوال اليوم' : fmtTime.format(o.at), fmtHijriDM.format(o.at)].filter(Boolean).join('، '))}</span><span class="r">${esc(remindText(o.ev))}</span>
+    ${o.past ? `<span class="due"><span class="btn small" role="button" tabindex="0" data-done="${o.ev.id}" data-log="1">تم — سجّله في يومياتي</span><span class="btn small sec" role="button" tabindex="0" data-done="${o.ev.id}" data-log="0">إخفاء</span></span>` : ''}</span></button>
+    <span class="left" style="background:${tint(c.color)};color:${c.color}">${relLabel(o.at)}</span></div>`;
+}
+async function markDone(ev, log) {
+  if (log) {
+    const at = new Date(ev.starts_at);
+    must(await sb.from('diary_entries').insert({ day: iso(at), at_time: ev.all_day ? null : `${pad(at.getHours())}:${pad(at.getMinutes())}`, category: ev.category, text: ev.title, people: ev.people || [], note: ev.note, event_id: ev.id }));
+  }
+  must(await sb.from('diary_events').update({ done: true }).eq('id', ev.id));
+  ev.done = true; toast(log ? 'سُجِّل في يومياتك' : 'تم الإخفاء'); render();
+}
+
+/* ---- Search & insights ---- */
+async function renderSearch() {
+  const md = S.day.slice(5); const d = fromIso(S.day);
+  const [mem, stats] = await Promise.all([sb.rpc('diary_on_this_day', { md }), sb.rpc('diary_stats')]);
+  const memories = (must(mem) || []).filter((e) => e.day !== S.day);
+  const st = must(stats) || [];
+  const totalDays = must(await sb.from('diary_entries').select('day', { count: 'exact', head: true })) ;
+  const byYear = {}; for (const r of memories) (byYear[r.day.slice(0, 4)] ||= []).push(r.text);
+  const sumCat = {}; let money = 0, entries = 0; for (const r of st) { sumCat[r.category] = (sumCat[r.category] || 0) + +r.entries; entries += +r.entries; if (r.category === 'money') money += +r.entries; }
+  const word = S.statWord || 'القاهرة';
+  shell(`
+    <div class="page-head"><h1>البحث والذكريات</h1></div>
+    <main class="main">
+      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل يومياتك…" aria-label="ابحث في يومياتك" value="${esc(S.q || '')}">${ICON.search}</form>
+      <div id="results"></div>
+      <div class="memory"><h2 class="section-title" style="color:#fff">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
+        ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px;align-items:center"><h2 class="section-title" style="flex:1">عدد الأيام التي ذُكرت فيها:</h2><input class="input" id="sw" value="${esc(word)}" style="width:130px;height:40px" aria-label="الكلمة"></div>
+        <div class="bars" id="bars"><div class="hint">جارٍ الحساب…</div></div>
+      </div>
+      <div class="stat3">
+        <div class="stat"><b style="color:var(--primary)">${entries}</b><span>حدثًا مسجّلًا</span></div>
+        <div class="stat"><b style="color:#3E7C3A">${sumCat.worship || 0}</b><span>عبادات ومناسبات</span></div>
+        <div class="stat"><b style="color:#B07A1F">${money}</b><span>مصروفًا</span></div>
+      </div>
+      <div class="card"><h2 class="section-title" style="margin-bottom:8px">التوزيع على الفئات</h2><div class="bars">${S.cats.map((c) => { const v = sumCat[c.id] || 0; const mx = Math.max(1, ...Object.values(sumCat)); return `<div class="barrow"><span class="y" style="width:110px">${esc(c.name)}</span><span class="track"><span class="fill" style="display:block;width:${Math.round(v / mx * 100)}%;background:${c.color}"></span></span><span class="v">${v}</span></div>`; }).join('')}</div></div>
+    </main>`);
+  const doSearch = async () => {
+    const q = $('#q').value.trim(); S.q = q; const box = $('#results');
+    if (!q) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="hint">جارٍ البحث…</div>';
+    const rows = must(await sb.from('diary_entries').select('*').or(`text.ilike.%${q.replace(/[%,()]/g, ' ')}%,note.ilike.%${q.replace(/[%,()]/g, ' ')}%`).order('day', { ascending: false }).limit(300)) || [];
+    const evs = S.events.filter((e) => e.title.includes(q));
+    let html = `<div class="hint">${rows.length >= 300 ? 'أكثر من 300' : rows.length} نتيجة في اليوميات</div>`;
+    let last = ''; for (const r of rows) { if (r.day !== last) { last = r.day; html += `<button class="result-day" data-goday="${r.day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(r.day))}</button>`; } html += entryRow(r); }
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px">${html}</div>`;
+    box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
+    box.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rows.find((e) => e.id === b.dataset.entry)));
+  };
+  $('#sf').onsubmit = (e) => { e.preventDefault(); doSearch(); };
+  if (S.q) doSearch();
+  const drawBars = async () => {
+    const w = $('#sw').value.trim() || 'القاهرة'; S.statWord = w;
+    const rows = (must(await sb.rpc('diary_word_days', { word: w })) || []).slice(-10);
+    const mx = Math.max(1, ...rows.map((r) => +r.days));
+    $('#bars').innerHTML = rows.length ? rows.map((r) => `<div class="barrow"><span class="y">${r.yr}</span><span class="track"><span class="fill" style="display:block;width:${Math.round(r.days / mx * 100)}%;background:#2F6FB0"></span></span><span class="v">${r.days}</span></div>`).join('') : '<div class="hint">لا توجد أيام بهذه الكلمة.</div>';
+  };
+  $('#sw').onchange = drawBars; drawBars();
+}
+
+/* ---- Settings ---- */
+function renderSettings() {
+    shell(`
+    <div class="page-head"><h1>الإعدادات</h1><button class="btn small sec" id="back">رجوع</button></div>
+    <main class="main">
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">المكان المعتاد</h2>
+        <p class="hint" style="margin:0">يُسجَّل تلقائيًا في كل يوم لم تسجّل فيه مكانًا (حتى لو لم تفتح التطبيق يومها)، وتغيّره من «أنا اليوم في» بلمسة.</p>
+        <select class="input" id="defplace"><option value="">— بدون —</option>${S.places.map((p) => `<option ${p === S.settings.default_place ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">تنبيهات المواعيد</h2>
+        <p class="hint" style="margin:0" id="pst">جارٍ التحقق…</p>
+        <div class="btns"><button class="btn small" id="pon">تفعيل التنبيهات على هذا الجهاز</button><button class="btn small sec" id="ptest">تجربة التنبيه</button></div>
+        <p class="hint" style="margin:0">فعّلها على كل جهاز تريد أن يصلك عليه التذكير (الهاتف والحاسب). يصل التذكير في وقته حتى والتطبيق مغلق، بالجرس أو الاهتزاز أو كتنبيه مكتوب حسب اختيارك في كل موعد. على الهاتف: ثبّت التطبيق على الشاشة الرئيسية من قائمة Chrome ← «إضافة إلى الشاشة الرئيسية».</p>
+      </div>
+      ${listCard('الفئات', 'cats')}
+      ${listCard('الأشخاص', 'person')}
+      ${listCard('الأماكن', 'place')}
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">استيراد من Google Calendar</h2>
+        <p class="hint" style="margin:0">انقل مواعيدك من تقويم Google بعد إذنك. الإذن للقراءة فقط، ولا يتغير شيء في تقويمك.</p>
+        <button class="btn small sec" id="gcal">استيراد من Google Calendar</button>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">استيراد المذكرات القديمة</h2>
+        <p class="hint" style="margin:0">اختر الملف المجهّز «مذكرات الاستيراد.tsv» من مجلد Diary notebook.</p>
+        <label class="btn small sec" style="display:flex;align-items:center;justify-content:center;cursor:pointer">اختيار الملف<input type="file" id="impf" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="display:none"></label>
+        <div class="hint" id="impst" aria-live="polite"></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">نسخ احتياطي</h2>
+        <button class="btn small sec" id="csv">تنزيل كل اليوميات (Excel / CSV)</button>
+      </div>
+      <button class="btn warn" id="out">تسجيل الخروج</button>
+      ${MISHKAT}
+      <p class="credit">${esc(S.user?.email || '')}</p>
+    </main>`, { fab: false });
+  $('#back').onclick = () => go('today');
+  $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $('#defplace').onchange = async (e) => { const v = e.target.value || null; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: v })); S.settings.default_place = v; toast('تم الحفظ'); };
+  const showPst = async () => { const st = await pushStatus().catch(() => 'unsupported'); $('#pst').textContent = st === 'on' ? '✓ التنبيهات مفعّلة على هذا الجهاز.' : st === 'unsupported' ? 'هذا المتصفح لا يدعم التنبيهات.' : 'التنبيهات غير مفعّلة على هذا الجهاز بعد.'; $('#pon').style.display = st === 'on' ? 'none' : ''; };
+  showPst();
+  $('#pon').onclick = async () => { if (await enablePush().catch((e) => { toast(e.message); return false; })) { toast('تم تفعيل التنبيهات'); showPst(); } };
+  $('#ptest').onclick = testPush;
+  $('#csv').onclick = exportCsv;
+  $('#impf').onchange = (e) => importFile(e.target.files[0]);
+  $('#gcal').onclick = gcalConnect;
+  bindLists();
+}
+function listCard(title, kind) {
+  const items = kind === 'cats' ? S.cats.map((c) => `<div class="list-row"><input type="color" class="color-in" value="${c.color}" data-ccolor="${c.id}" aria-label="لون ${esc(c.name)}"><input class="input" style="height:40px" value="${esc(c.name)}" data-cname="${c.id}" aria-label="اسم الفئة"></div>`).join('')
+    : (kind === 'person' ? S.people : S.places).map((p) => `<div class="list-row"><span class="name">${esc(p)}</span><button class="x" data-del="${kind}" data-name="${esc(p)}" aria-label="حذف ${esc(p)}">✕</button></div>`).join('');
+  return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><h2 class="section-title">${title}</h2>${items}
+    <form class="list-row" data-add="${kind}" style="background:#F6F1E7"><input class="input" style="height:40px" placeholder="${kind === 'cats' ? 'فئة جديدة' : kind === 'person' ? 'اسم جديد' : 'مكان جديد'}" aria-label="إضافة"><button class="btn small">إضافة</button></form></div>`;
+}
+function bindLists() {
+  app().querySelectorAll('[data-cname]').forEach((i) => i.onchange = async () => { must(await sb.from('diary_categories').update({ name: i.value.trim() }).eq('id', i.dataset.cname)); S.catMap[i.dataset.cname].name = i.value.trim(); toast('تم الحفظ'); });
+  app().querySelectorAll('[data-ccolor]').forEach((i) => i.onchange = async () => { must(await sb.from('diary_categories').update({ color: i.value }).eq('id', i.dataset.ccolor)); S.catMap[i.dataset.ccolor].color = i.value; toast('تم الحفظ'); });
+  app().querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { const k = b.dataset.del, nm = b.dataset.name; if (!confirm(`حذف «${nm}» من القائمة؟ (لن تُحذف اليوميات المسجّلة)`)) return; must(await sb.from('diary_lists').delete().eq('kind', k).eq('name', nm)); if (k === 'person') S.people = S.people.filter((x) => x !== nm); else S.places = S.places.filter((x) => x !== nm); renderSettings(); });
+  app().querySelectorAll('[data-add]').forEach((f) => f.onsubmit = async (e) => {
+    e.preventDefault(); const v = nh(f.querySelector('input').value.trim()); if (!v) return; const k = f.dataset.add;
+    if (k === 'cats') { const id = 'c' + Date.now().toString(36); const row = must(await sb.from('diary_categories').insert({ id, name: v, color: '#7A5C3E', sort: S.cats.length + 1 }).select())[0]; S.cats.push(row); S.catMap[id] = row; }
+    else { must(await sb.from('diary_lists').insert({ kind: k, name: v, sort: 99 })); (k === 'person' ? S.people : S.places).push(v); }
+    renderSettings();
+  });
+}
+async function exportCsv() {
+  toast('جارٍ التجهيز…');
+  const all = []; for (let f = 0; ; f += 1000) { const r = must(await sb.from('diary_entries').select('day,at_time,category,text,people,amount,note').order('day').order('ord').range(f, f + 999)); all.push(...r); if (r.length < 1000) break; }
+  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const lines = ['التاريخ,التاريخ الهجري,الوقت,الفئة,الحدث,الأشخاص,المبلغ,ملاحظة', ...all.map((r) => [r.day, hijri(fromIso(r.day)), r.at_time || '', cat(r.category).name, r.text, (r.people || []).join('، '), r.amount ?? '', r.note || ''].map(q).join(','))];
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daftar-alayam-${todayIso()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+
+
+const CODE = { p: 'place', f: 'family', w: 'work', h: 'health', r: 'worship', m: 'money', e: 'errands', n: 'note' };
+async function importFile(file) {
+  const st = $('#impst'); if (!file) return;
+  const lines = (await file.text()).replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
+  const rows = []; let day = null; let ord = 0;
+  for (const l of lines) {
+    const f = l.split('\t');
+    if (f[0]) { day = `${f[0].slice(0, 4)}-${f[0].slice(4, 6)}-${f[0].slice(6, 8)}`; ord = 0; }
+    if (!day || !f[2]) continue;
+    rows.push({ day, category: CODE[f[1]] || 'note', text: f[2], amount: f[3] ? +f[3] : null, note: f[4] || null, ord: ord++, source: 'excel', people: S.people.filter((p) => f[2].includes(p)) });
+  }
+  if (!rows.length) { st.textContent = 'الملف لا يحتوي على بيانات صالحة.'; return; }
+  const { count } = await sb.from('diary_entries').select('id', { count: 'exact', head: true }).eq('source', 'excel');
+  if (count) { st.textContent = `تم استيراد المذكرات من قبل (${count} حدث)، فلن تُكرَّر.`; return; }
+  if (!confirm(`استيراد ${rows.length} حدث من ${rows[0].day} إلى ${rows[rows.length - 1].day}؟`)) return;
+  for (let i = 0; i < rows.length; i += 500) {
+    st.textContent = `جارٍ الاستيراد… ${Math.min(i + 500, rows.length)} من ${rows.length}`;
+    must(await sb.from('diary_entries').insert(rows.slice(i, i + 500)));
+  }
+  // حذف المكان التلقائي في الأيام التي جاء لها مكان من الملف
+  const excelPlaceDays = new Set(rows.filter((r) => r.category === 'place').map((r) => r.day));
+  const autos = must(await sb.from('diary_entries').select('id,day').eq('source', 'auto')) || [];
+  const dup = autos.filter((a) => excelPlaceDays.has(a.day)).map((a) => a.id);
+  if (dup.length) must(await sb.from('diary_entries').delete().in('id', dup));
+  S.sugs = null;
+  st.textContent = `تم استيراد ${rows.length} حدث بنجاح ✓`; toast('تم الاستيراد');
+  await backfillPlace().catch(() => {});
+}
+
+
+/* ---------------- استيراد من Google Calendar (بإذن صاحب الحساب، قراءة فقط) ---------------- */
+const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+async function gcalConnect() {
+  if (!confirm('سيطلب منك Google الإذن بقراءة تقويمك فقط (بدون أي تعديل فيه)، ثم تختار المواعيد التي تريد نقلها. متابعة؟')) return;
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: GCAL_SCOPE, redirectTo: location.origin + location.pathname + '?gcal=1', queryParams: { prompt: 'consent', access_type: 'online', login_hint: S.user?.email || '' } } });
+  if (error) toast(error.message);
+}
+async function gapi(token, path) {
+  const r = await fetch('https://www.googleapis.com/calendar/v3' + path, { headers: { Authorization: 'Bearer ' + token } });
+  if (r.status === 401 || r.status === 403) throw new Error('انتهى الإذن أو لم يُمنح. اضغط «استيراد من Google Calendar» مرة أخرى.');
+  if (!r.ok) throw new Error('Google: ' + r.status);
+  return r.json();
+}
+function parseRule(rec) {
+  const line = (rec || []).find((x) => x.startsWith('RRULE:')); if (!line) return { repeat: 'none' };
+  const p = Object.fromEntries(line.slice(6).split(';').map((kv) => kv.split('=')));
+  const n = +p.INTERVAL || 1;
+  if (p.UNTIL) { const u = p.UNTIL.slice(0, 8); if (`${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6, 8)}` < todayIso()) return null; }
+  if (p.FREQ === 'DAILY') return { repeat: 'every_n_days', repeat_every: n };
+  if (p.FREQ === 'WEEKLY') { if (p.BYDAY && p.BYDAY.includes(',')) return { repeat: 'weekly', approx: true }; return n === 1 ? { repeat: 'weekly' } : { repeat: 'every_n_days', repeat_every: 7 * n }; }
+  if (p.FREQ === 'MONTHLY') return { repeat: 'monthly', repeat_every: n, approx: !!p.BYDAY };
+  if (p.FREQ === 'YEARLY') return { repeat: 'yearly', approx: n > 1 };
+  return { repeat: 'none', approx: true };
+}
+function guessCat(t) {
+  const R = [['health', /طبيب|دكتور|كشف|علاج|دواء|Vit|فيتامين|تحليل|اسنان|أسنان|مستشفى/i], ['money', /تحويل|دفع|مصاريف|فاتورة|قسط|رصيد/], ['worship', /صيام|رمضان|عيد|عمرة|حج|صلاة/], ['work', /اجتماع|مجلس|محاضرة|امتحان|كنترول|لجنة|مؤتمر/], ['family', /زيارة|عيد ميلاد|فرح|خطوبة/], ['errands', /مكالمة|شحن|فودافون|اتصالات|انترنت|سقي|صيانة|ترخيص|بنك/]];
+  for (const [k, re] of R) if (re.test(t)) return k; return 'note';
+}
+function mapGcal(ev, defaults) {
+  const rule = parseRule(ev.recurrence); if (!rule) return null;
+  const rem = ev.reminders?.useDefault ? defaults : (ev.reminders?.overrides || []);
+  const mins = rem.filter((r) => r.method === 'popup' || r.method === 'email').map((r) => r.minutes);
+  let start, remind;
+  if (ev.start?.date) { // طوال اليوم: نحوّل التذكير إلى وقت في نفس اليوم
+    const fires = mins.map((m) => -m); const pos = fires.filter((f) => f >= 0 && f < 1440);
+    const startMin = pos.length ? Math.max(...pos) : 540;
+    const [y, mo, d] = ev.start.date.split('-').map(Number); start = new Date(y, mo - 1, d, Math.floor(startMin / 60), startMin % 60);
+    remind = [...new Set((fires.length ? fires : [startMin]).map((f) => startMin - f).filter((x) => x >= 0 && x <= 20160))];
+  } else { start = new Date(ev.start.dateTime); remind = [...new Set(mins.filter((m) => m >= 0))]; }
+  const title = nh((ev.summary || 'موعد بدون عنوان').replace(/\s+/g, ' ').trim());
+  return { gcal_id: ev.id, title, starts_at: start.toISOString(), all_day: false, remind_minutes: remind.length ? remind : [0], repeat: rule.repeat, repeat_every: rule.repeat_every || null, place: ev.location ? nh(ev.location.slice(0, 120)) : null, note: ev.description ? ev.description.replace(/<[^>]+>/g, ' ').slice(0, 500) : null, alert_modes: ['sound', 'vibrate', 'text'], category: guessCat(title), approx: !!rule.approx };
+}
+async function gcalImport(token) {
+  toast('جارٍ قراءة تقويمك…');
+  let cals;
+  try { cals = (await gapi(token, '/users/me/calendarList?minAccessRole=reader')).items || []; } catch (e) { toast(e.message); return; }
+  cals = cals.filter((c) => !c.id.includes('#holiday') && !c.id.includes('#contacts'));
+  const existing = new Set(S.events.map((e) => e.gcal_id).filter(Boolean));
+  let calId = (cals.find((c) => c.primary) || cals[0])?.id;
+  let items = [];
+  const load = async () => {
+    const res = await gapi(token, `/calendars/${encodeURIComponent(calId)}/events?singleEvents=false&showDeleted=false&maxResults=250&timeMin=${encodeURIComponent(new Date().toISOString())}`);
+    items = (res.items || []).filter((e) => e.status !== 'cancelled' && !e.recurringEventId).map((e) => mapGcal(e, res.defaultReminders || [])).filter(Boolean);
+    items.forEach((x) => { x.pick = !existing.has(x.gcal_id); x.dup = existing.has(x.gcal_id); });
+  };
+  try { await load(); } catch (e) { toast(e.message); return; }
+  const repText = (x) => x.repeat === 'none' ? 'مرة واحدة' : x.repeat === 'every_n_days' ? `كل ${x.repeat_every} يوم` : x.repeat === 'monthly' && x.repeat_every > 1 ? `كل ${x.repeat_every} أشهر` : REPEAT.find((r) => r[0] === x.repeat)[1];
+  sheet(`<h2>استيراد من Google Calendar</h2>
+    <p class="hint" style="margin:0">اختر المواعيد التي تريد نقلها، وحدد فئة كل موعد. لن يتغير شيء في تقويم Google.</p>
+    ${cals.length > 1 ? `<div class="field"><label for="gcs">التقويم</label><select class="input" id="gcs">${cals.map((c) => `<option value="${esc(c.id)}" ${c.id === calId ? 'selected' : ''}>${esc(c.summaryOverride || c.summary)}</option>`).join('')}</select></div>` : ''}
+    <div id="gcl" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="btns"><button class="btn" id="ok">نقل المحدد</button><button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    const draw = () => {
+      $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px;${x.dup ? 'opacity:.55' : ''}">
+        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} ${x.dup ? 'disabled' : ''} style="width:20px;height:20px;margin-top:2px">
+        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">${fmtFull.format(new Date(x.starts_at))} — ${fmtTime.format(new Date(x.starts_at))} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}${x.dup ? ' · منقول من قبل' : ''}</span></span></label>
+        ${x.dup ? '' : `<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
+      document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; });
+      document.querySelectorAll('[data-gc]').forEach((c) => c.onchange = () => { items[+c.dataset.gc].category = c.value; });
+    };
+    draw();
+    const sel = $('#gcs'); if (sel) sel.onchange = async () => { calId = sel.value; $('#gcl').innerHTML = '<div class="hint">جارٍ التحميل…</div>'; try { await load(); } catch (e) { toast(e.message); } draw(); };
+    $('#cancel').onclick = close;
+    $('#ok').onclick = async () => {
+      const rows = items.filter((x) => x.pick && !x.dup).map(({ pick, dup, approx, ...r }) => r);
+      if (!rows.length) { toast('لم تختر أي موعد'); return; }
+      const ins = must(await sb.from('diary_events').insert(rows).select());
+      S.events.push(...ins); S.events.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+      close(); toast(`تم نقل ${ins.length} موعد`); go('upcoming');
+      pushStatus().then((st) => { if (st === 'off') enablePush().catch(() => {}); }).catch(() => {});
+    };
+  });
+}
+
+/* ---------------- sheets ---------------- */
+function sheet(html, bind) {
+  const root = $('#sheet-root');
+  root.innerHTML = `<div class="overlay" id="ov"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>${html}</div></div>`;
+  $('#ov').onclick = (e) => { if (e.target.id === 'ov') close(); };
+  const close = () => { root.innerHTML = ''; };
+  bind(close, root);
+  root.querySelector('input,select,textarea,button')?.focus({ preventScroll: true });
+  return close;
+}
+function chipsHtml(list, sel, attr, soft = false) { return list.map(([v, n, color]) => `<button type="button" class="chip ${soft ? 'soft' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${color ? `<span class="dot sm" style="background:${sel.includes(v) ? '#fff' : color}"></span>` : ''}${esc(n)}</button>`).join(''); }
+
+function openPlace(entry) {
+  const cur = entry?.text || '';
+  sheet(`<h2>أين كنت ${S.day === todayIso() ? 'اليوم' : 'في هذا اليوم'}؟</h2>
+    <div class="chips">${chipsHtml(S.places.map((p) => [p, p]), [cur], 'pl')}</div>
+    <div class="field"><label for="plx">أو اكتب المكان / التنقل</label><input class="input" id="plx" value="${esc(cur)}" placeholder="مثال: القاهرة - مواصلات"></div>
+    <div class="btns"><button class="btn" id="ok">حفظ</button>${entry ? '<button class="btn warn" id="del">حذف</button>' : ''}<button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    document.querySelectorAll('[data-pl]').forEach((b) => b.onclick = () => { $('#plx').value = b.dataset.pl; document.querySelectorAll('[data-pl]').forEach((x) => x.classList.toggle('on', x === b)); });
+    $('#cancel').onclick = close;
+    const del = $('#del'); if (del) del.onclick = async () => { must(await sb.from('diary_entries').delete().eq('id', entry.id)); close(); render(); };
+    $('#ok').onclick = async () => {
+      const v = nh($('#plx').value.trim()); if (!v) return;
+      if (entry) must(await sb.from('diary_entries').update({ text: v, updated_at: new Date().toISOString() }).eq('id', entry.id));
+      else must(await sb.from('diary_entries').insert({ day: S.day, category: 'place', text: v, ord: 0 }));
+      close(); toast('تم الحفظ'); render();
+    };
+  });
+}
+
+async function openEntry(e = {}) {
+  const isNew = !e.id; let sel = e.category || 'note'; let people = [...(e.people || [])];
+  const sugs = await loadSugs().catch(() => ({}));
+  sheet(`<h2>${isNew ? 'حدث جديد' : 'تعديل الحدث'}</h2>
+    <div class="hint">${fmtFull.format(fromIso(e.day || S.day))} — ${hijri(fromIso(e.day || S.day))}</div>
+    <div class="field"><span class="lbl">الفئة</span><div class="chips" id="cats">${chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'cat')}</div></div>
+    <div class="field"><label for="tx">الحدث</label><input class="input" id="tx" value="${esc(e.text || '')}" autocomplete="off"><div class="sugs" id="sg"></div></div>
+    <div class="field"><span class="lbl">مَن؟</span><div class="chips" id="pp">${chipsHtml(S.people.map((p) => [p, p]), people, 'pp', true)}</div></div>
+    <div class="row2"><div class="field"><label for="tm">الوقت (اختياري)</label><input class="input" id="tm" type="time" value="${esc(e.at_time?.slice(0, 5) || '')}"></div>
+      <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div></div>
+    <div class="field"><label for="nt">ملاحظة</label><textarea class="input" id="nt">${esc(e.note || '')}</textarea></div>
+    <div class="row2"><div class="field"><label for="dy">التاريخ</label><input class="input" id="dy" type="date" value="${e.day || S.day}"></div><div></div></div>
+    <div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    const drawSugs = () => {
+      const q = $('#tx').value.trim(); const list = (sugs[sel] || []).filter((t) => !q || t.includes(q)).slice(0, 6);
+      $('#sg').innerHTML = list.map((t) => `<button type="button" class="sug" data-s="${esc(t)}">${esc(t)}</button>`).join('');
+      $('#sg').querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { $('#tx').value = b.dataset.s; drawSugs(); });
+    };
+    const reb = () => { $('#cats').innerHTML = chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'cat'); document.querySelectorAll('[data-cat]').forEach((x) => x.onclick = () => { sel = x.dataset.cat; reb(); }); drawSugs(); };
+    reb();
+    const rebp = () => { $('#pp').innerHTML = chipsHtml(S.people.map((p) => [p, p]), people, 'pp', true); document.querySelectorAll('[data-pp]').forEach((x) => x.onclick = () => { const v = x.dataset.pp; people = people.includes(v) ? people.filter((y) => y !== v) : [...people, v]; rebp(); }); };
+    rebp();
+    $('#tx').oninput = drawSugs;
+    $('#cancel').onclick = close;
+    const del = $('#del'); if (del) del.onclick = async () => { if (!confirm('حذف هذا الحدث؟')) return; must(await sb.from('diary_entries').delete().eq('id', e.id)); close(); toast('تم الحذف'); render(); };
+    $('#ok').onclick = async () => {
+      const text = nh($('#tx').value.trim()); if (!text) { $('#tx').focus(); toast('اكتب الحدث أولًا'); return; }
+      const am = $('#am').value; const row = { day: $('#dy').value || S.day, category: sel, text, people, at_time: $('#tm').value || null, amount: am === '' ? null : +am, note: nh($('#nt').value.trim()) || null, updated_at: new Date().toISOString() };
+      if (isNew) must(await sb.from('diary_entries').insert({ ...row, ord: 10 })); else must(await sb.from('diary_entries').update(row).eq('id', e.id));
+      if (S.sugs) { (S.sugs[sel] ||= []); if (!S.sugs[sel].includes(text)) S.sugs[sel].unshift(text); }
+      close(); toast('تم الحفظ'); render();
+    };
+  });
+}
+
+function openEvent(ev = null) {
+  const isNew = !ev; const base = ev ? new Date(ev.starts_at) : (() => { const d = fromIso(S.view === 'calendar' ? todayIso() : S.day); d.setHours(10, 0, 0, 0); if (d < new Date()) { const t = addDays(new Date(), 1); t.setHours(10, 0, 0, 0); return t; } return d; })();
+  let sel = ev?.category || 'note'; let rem = [...(ev?.remind_minutes || [1440])]; let rep = ev?.repeat || 'none'; let allDay = !!ev?.all_day; let modes = [...(ev?.alert_modes || ['sound', 'vibrate', 'text'])];
+  sheet(`<h2>${isNew ? 'موعد جديد' : 'تعديل الموعد'}</h2>
+    <div class="field"><label for="et">العنوان</label><input class="input" id="et" value="${esc(ev?.title || '')}" placeholder="مثال: كشف أسنان — عين شمس التخصصي"></div>
+    <div class="row2"><div class="field"><label for="ed">التاريخ</label><input class="input" id="ed" type="date" value="${iso(base)}"></div>
+      <div class="field"><label for="eh">الوقت</label><input class="input" id="eh" type="time" value="${pad(base.getHours())}:${pad(base.getMinutes())}"></div></div>
+    <div class="hint" id="ehj"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="ead" ${allDay ? 'checked' : ''} style="width:20px;height:20px"> طوال اليوم (بدون وقت)</label>
+    <div class="field"><span class="lbl">ذكّرني قبلها</span><div class="chips" id="rm"></div></div>
+    <div class="field"><span class="lbl">طريقة التنبيه</span><div class="chips" id="am"></div></div>
+    <div class="field"><span class="lbl">التكرار</span><div class="chips" id="rp"></div><input class="input" id="rn" type="number" min="1" placeholder="كل كم؟" value="${ev?.repeat_every || ''}" style="display:none"></div>
+    <div class="field"><span class="lbl">الفئة</span><div class="chips" id="ec"></div></div>
+    <div class="row2"><div class="field"><label for="ep">المكان</label><input class="input" id="ep" value="${esc(ev?.place || '')}" list="plist"><datalist id="plist">${S.places.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div><div></div></div>
+    <div class="field"><label for="en">ملاحظة</label><textarea class="input" id="en">${esc(ev?.note || '')}</textarea></div>
+    <div class="btns"><button class="btn" id="ok">حفظ الموعد</button><button class="btn sec" id="cancel">إلغاء</button></div>
+    ${isNew ? '' : `<div class="btns"><a class="btn small sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev)}">أضف إلى تقويم Google</a><button class="btn small warn" id="del">حذف</button></div>`}`, (close) => {
+    const hj = () => { const v = $('#ed').value; if (v) $('#ehj').textContent = 'الموافق: ' + fmtFull.format(fromIso(v)) + ' — ' + hijri(fromIso(v)); };
+    $('#ed').oninput = hj; hj();
+    const draw = () => {
+      $('#rm').innerHTML = chipsHtml(REMIND.map(([m, n]) => [String(m), n]), rem.map(String), 'rm');
+      $('#rp').innerHTML = chipsHtml(REPEAT, [rep], 'rp');
+      $('#ec').innerHTML = chipsHtml(S.cats.map((c) => [c.id, c.name, c.color]), [sel], 'ec');
+      $('#rn').style.display = rep === 'every_n_days' || rep === 'monthly' ? '' : 'none'; $('#rn').placeholder = rep === 'monthly' ? 'كل كم شهر؟ (1 = كل شهر)' : 'كل كم يوم؟';
+      $('#am').innerHTML = chipsHtml(ALERTS, modes, 'amd');
+      document.querySelectorAll('[data-amd]').forEach((b) => b.onclick = () => { const m = b.dataset.amd; modes = modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]; if (!modes.length) modes = ['text']; draw(); });
+      $('#eh').disabled = $('#ead').checked;
+      document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { const m = +b.dataset.rm; rem = rem.includes(m) ? rem.filter((x) => x !== m) : [...rem, m]; draw(); });
+      document.querySelectorAll('[data-rp]').forEach((b) => b.onclick = () => { rep = b.dataset.rp; draw(); });
+      document.querySelectorAll('[data-ec]').forEach((b) => b.onclick = () => { sel = b.dataset.ec; draw(); });
+    };
+    $('#ead').onchange = draw; draw();
+    $('#cancel').onclick = close;
+    const del = $('#del'); if (del) del.onclick = async () => { if (!confirm('حذف هذا الموعد؟')) return; must(await sb.from('diary_events').delete().eq('id', ev.id)); S.events = S.events.filter((x) => x.id !== ev.id); close(); toast('تم الحذف'); render(); };
+    $('#ok').onclick = async () => {
+      const title = nh($('#et').value.trim()); if (!title) { $('#et').focus(); toast('اكتب عنوان الموعد'); return; }
+      const ad = $('#ead').checked; const [y, mo, da] = $('#ed').value.split('-').map(Number); const [hh, mm] = ad ? [9, 0] : ($('#eh').value || '10:00').split(':').map(Number);
+      const row = { title, category: sel, starts_at: new Date(y, mo - 1, da, hh, mm).toISOString(), all_day: ad, remind_minutes: rem, repeat: rep, repeat_every: rep === 'every_n_days' ? +$('#rn').value || 7 : rep === 'monthly' ? +$('#rn').value || 1 : null, alert_modes: modes, place: nh($('#ep').value.trim()) || null, note: nh($('#en').value.trim()) || null, done: false };
+      if (isNew) { const r = must(await sb.from('diary_events').insert(row).select())[0]; S.events.push(r); }
+      else { must(await sb.from('diary_events').update(row).eq('id', ev.id)); Object.assign(ev, row); }
+      S.events.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+      close(); toast('تم حفظ الموعد'); pushStatus().then((st) => { if (st === 'off') enablePush().catch(() => {}); }).catch(() => {});
+      render();
+    };
+  });
+}
+
+
+/* المكان المعتاد: يُسجَّل تلقائيًا لكل يوم فات بدون مكان، حتى اليوم */
+async function backfillPlace() {
+  const place = S.settings.default_place; if (!place) return;
+  const today = todayIso();
+  const last = must(await sb.from('diary_entries').select('day').eq('category', 'place').lte('day', today).order('day', { ascending: false }).limit(1)) || [];
+  let start = last.length ? addDays(fromIso(last[0].day), 1) : fromIso(today);
+  const min = addDays(fromIso(today), -60); if (start < min) start = min;
+  const rows = [];
+  for (let d = start; iso(d) <= today; d = addDays(d, 1)) rows.push({ day: iso(d), category: 'place', text: place, ord: 0, source: 'auto' });
+  if (rows.length) must(await sb.from('diary_entries').insert(rows));
+}
+
+/* ---------------- auth & boot ---------------- */
+function renderLogin(msg = '') {
+  app().innerHTML = `<div class="login">
+    <h1>دفتر الأيام</h1>
+    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك بالفئات، ومواعيدك القادمة مع التذكير، وذكرياتك «في مثل هذا اليوم».</p>
+    ${msg ? `<div class="banner"><div class="lines">${msg}</div></div>` : ''}
+    <button class="gbtn" id="g">${ICON.google} الدخول بحساب Google</button>
+    ${MISHKAT}</div>`;
+  $('#g').onclick = async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }); if (error) toast(error.message); };
+}
+let booting = null;
+function boot() { return booting ||= realBoot().finally(() => { if (!S.user) booting = null; }); }
+async function realBoot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return renderLogin();
+  S.user = session.user;
+  const ok = must(await sb.rpc('diary_is_member'));
+  if (!ok) {
+    renderLogin(`<span>هذا الدفتر خاص بصاحبه. الحساب <b>${esc(S.user.email)}</b> غير مسموح له.</span><button class="btn small sec" id="so" style="margin-top:8px">تسجيل الخروج</button>`);
+    $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    return;
+  }
+  await loadBase();
+  await backfillPlace().catch((e) => console.warn(e));
+  if (new URLSearchParams(location.search).has('gcal')) {
+    history.replaceState(null, '', location.pathname);
+    S.view = 'settings'; render();
+    const tok = (await sb.auth.getSession()).data.session?.provider_token;
+    if (tok) gcalImport(tok); else toast('لم يصل إذن Google. حاول مرة أخرى.');
+  } else render();
+  checkReminders(); setInterval(checkReminders, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); } });
+}
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && !S.user) boot().catch(() => {}); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot().catch((e) => { app().innerHTML = `<div class="login"><h1>دفتر الأيام</h1><div class="banner"><div class="lines">تعذر الاتصال: ${esc(e.message)}</div></div><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>`; });
