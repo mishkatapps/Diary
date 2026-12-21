@@ -81,6 +81,8 @@ async function loadBase() {
   S.places = lists.filter((x) => x.kind === 'place').map((x) => x.name);
   S.settings = must(st) || { default_place: null, data: {} };
   S.events = must(ev) || [];
+  const { data: dn } = await sb.from('diary_occ').select('event_id,occurrence_at').eq('done', true).gte('occurrence_at', new Date(Date.now() - 9 * 864e5).toISOString());
+  S.doneOcc = new Set((dn || []).map((o) => o.event_id + '|' + new Date(o.occurrence_at).toISOString()));
 }
 async function seedDefaults() {
   const d = [['place', 'المكان والتنقل', '#0F5C5A'], ['family', 'العائلة والزيارات', '#6B4FA0'], ['work', 'العمل والجامعة', '#2F6FB0'], ['health', 'الصحة', '#B5483B'], ['worship', 'العبادات والمناسبات', '#3E7C3A'], ['money', 'المصروفات', '#B07A1F'], ['errands', 'المشاوير والأوراق', '#5E6B70'], ['note', 'ملاحظات أخرى', '#3B4649']];
@@ -131,6 +133,7 @@ function upcoming(days = 120, back = 3) {
     for (const at of occurrences(ev, from, to)) {
       const past = at < now;
       if (past && ev.repeat !== 'none') continue; // تكرار: لا نعرض الماضي
+      if (S.doneOcc?.has(ev.id + '|' + at.toISOString())) continue;
       list.push({ ev, at, past });
     }
   }
@@ -267,8 +270,8 @@ async function renderToday() {
   }
   const place = entries.find((e) => e.category === 'place');
   const soon = isToday ? upcoming(7, 1).slice(0, 3) : [];
-  const d0 = fromIso(S.day), d1 = addDays(d0, 1); const dayEv = [];
-  for (const ev of S.events) { if (ev.done && ev.repeat === 'none') continue; for (const at of occurrences(ev, d0, new Date(+d1 - 1))) dayEv.push({ ev, at, past: at < new Date() && ev.repeat === 'none' }); }
+  ROWS = []; const d0 = fromIso(S.day), d1 = addDays(d0, 1); const dayEv = [];
+  for (const ev of S.events) { if (ev.done && ev.repeat === 'none') continue; for (const at of occurrences(ev, d0, new Date(+d1 - 1))) if (!S.doneOcc?.has(ev.id + '|' + at.toISOString())) dayEv.push({ ev, at, past: at < new Date() }); }
   dayEv.sort((a, b) => a.at - b.at);
   shell(`
     <header class="hero">
@@ -284,8 +287,8 @@ async function renderToday() {
       <div style="display:flex;flex-direction:column;gap:8px">
         ${entries.length ? entries.map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اختر فئة من الأعلى.</div>'}
       </div>
-      ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div style="display:flex;flex-direction:column;gap:8px">${dayEv.map(evRow).join('')}</div>` : ''}
-      ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)}${o.ev.all_day ? '' : ' — ' + fmtTime.format(o.at)}</span>`).join('')}</div></div>` : ''}
+      ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div class="evls">${dayEv.map((o, i) => evRow(o, i)).join('')}</div>` : ''}
+      ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)} (${whenText(o)})</span>`).join('')}</div></div>` : ''}
     </main>`, { actions: [['dprev', 'السابق'], ...(isToday ? [] : [['gotoday', 'اليوم']]), ['dnext', 'التالي'], ['fab', S.day > todayIso() ? '+ موعد' : '+ إضافة', 'primary']] });
   $('#dprev').onclick = () => go('today', { day: iso(addDays(d, -1)) });
   $('#dnext').onclick = () => go('today', { day: iso(addDays(d, 1)) });
@@ -293,8 +296,7 @@ async function renderToday() {
   $('#place').onclick = () => openPlace(place);
   app().querySelectorAll('[data-q]').forEach((b) => b.onclick = () => b.dataset.q === 'place' ? openPlace(place) : openEntry({ day: S.day, category: b.dataset.q }));
   app().querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(entries.find((e) => e.id === b.dataset.entry)));
-  app().querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => openEvent(S.events.find((e) => e.id === b.dataset.ev)));
-  app().querySelectorAll('[data-done]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); markDone(S.events.find((x) => x.id === b.dataset.done), b.dataset.log === '1'); });
+  bindRows();
 }
 function entryRow(e) {
   const c = cat(e.category);
@@ -334,26 +336,68 @@ async function renderCalendar() {
 
 /* ---- Upcoming ---- */
 function renderUpcoming() {
+  ROWS = [];
   const list = upcoming(400, 7);
-  const groups = []; const now = new Date(); const wkEnd = addDays(now, 7 - now.getDay());
-  const gname = (o) => o.past ? 'فات موعدها — هل تمت؟' : o.at <= wkEnd ? 'هذا الأسبوع' : o.at <= addDays(wkEnd, 7) ? 'الأسبوع القادم' : fmtMonthYear.format(o.at);
-  for (const o of list) { const g = gname(o); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); if (grp.items.length < 30) grp.items.push(o); }
+  const groups = [];
+  for (const o of list) { const g = o.past ? 'فات موعدها — اضغط الجرس لتسجيل «تم»' : dayHead(o.at); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); grp.items.push(o); }
   shell(`
     <div class="page-head"><h1>القادم</h1></div>
     <main class="main">
-      ${groups.length ? groups.map((g) => `<div class="group-title">${esc(g.g)}</div>${g.items.map(evRow).join('')}`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
+      ${groups.length ? groups.slice(0, 60).map((g) => `<div class="group-title">${esc(g.g)}</div><div class="evls">${g.items.map((o, i) => evRow(o, i)).join('')}</div>`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
     </main>`, { actions: [['addev', '+ موعد جديد', 'primary']] });
   $('#addev').onclick = () => openEvent();
-  app().querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => openEvent(S.events.find((e) => e.id === b.dataset.ev)));
-  app().querySelectorAll('[data-done]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); markDone(S.events.find((x) => x.id === b.dataset.done), b.dataset.log === '1'); });
+  bindRows();
 }
-function evRow(o) {
-  const c = cat(o.ev.category);
-  return `<div class="ev" style="cursor:default"><button data-ev="${o.ev.id}" style="all:unset;display:flex;gap:12px;align-items:center;flex:1;cursor:pointer;min-width:0">
-    <span class="date" style="background:${tint(c.color)};color:${c.color}"><b>${o.at.getDate()}</b><small>${WD[o.at.getDay()]}</small></span>
-    <span class="body"><span class="t">${esc(o.ev.title)}</span><span class="s">${esc([o.ev.place, o.ev.all_day ? 'طوال اليوم' : fmtTime.format(o.at), fmtHijriDM.format(o.at)].filter(Boolean).join('، '))}</span><span class="r">${esc(remindText(o.ev))}</span>
-    ${o.past ? `<span class="due"><span class="btn small" role="button" tabindex="0" data-done="${o.ev.id}" data-log="1">تم — سجّله في يومياتي</span><span class="btn small sec" role="button" tabindex="0" data-done="${o.ev.id}" data-log="0">إخفاء</span></span>` : ''}</span></button>
-    <span class="left" style="background:${tint(c.color)};color:${c.color}">${relLabel(o.at)}</span></div>`;
+/* سطر واحد لكل تذكير: العنوان (الوقت) + جرس يفتح التفاصيل. ألوان مختلفة للتذكيرات في نفس اليوم */
+const ROWC = ['#0F7A6E', '#7A4FB5', '#B5611A', '#2F6FB0', '#A8355A', '#3E7C3A', '#6B5A12'];
+const ampm = (d) => { const h = d.getHours(), m = d.getMinutes(); return `${(h % 12) || 12}:${pad(m)} ${h < 12 ? 'صباحًا' : 'مساءً'}`; };
+const whenText = (o) => o.ev.all_day ? 'طوال اليوم' : ampm(o.at);
+const BELL = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>';
+let ROWS = [];
+function evRow(o, idx = 0) {
+  const k = ROWS.push(o) - 1; const col = ROWC[idx % ROWC.length];
+  return `<div class="evl${o.past ? ' late' : ''}" style="--c:${col}"><span class="stripe"></span>
+    <button class="evl-t" data-od="${k}"><b>${esc(o.ev.title)}</b> <span>(${whenText(o)})</span></button>
+    <button class="bell" data-od="${k}" aria-label="تفاصيل تذكير ${esc(o.ev.title)}">${BELL}</button></div>`;
+}
+function dayHead(d) { const t = relLabel(d); return `${fmtWeekday.format(d)} ${fmtDayMonth.format(d)}${['اليوم', 'غدًا', 'أمس'].includes(t) ? ' — ' + t : ''}`; }
+function bindRows(root = app()) {
+  root.querySelectorAll('[data-od]').forEach((b) => b.onclick = () => openOcc(ROWS[+b.dataset.od]));
+}
+function openOcc(o) {
+  const ev = o.ev, c = cat(ev.category);
+  const rep = ev.repeat === 'none' ? 'مرة واحدة' : ev.repeat === 'every_n_days' ? `كل ${ev.repeat_every} يوم` : ev.repeat === 'monthly' && ev.repeat_every > 1 ? `كل ${ev.repeat_every} أشهر` : (REPEAT.find((x) => x[0] === ev.repeat) || [, ''])[1];
+  const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:17px"><span style="min-width:92px;font-weight:700;color:var(--muted)">${k}</span><span style="font-weight:600">${esc(v)}</span></div>` : '';
+  sheet(`<h2>${BELL} ${esc(ev.title)}</h2>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px">
+      ${row('الموعد', `${fmtFull.format(o.at)} — ${whenText(o)}`)}
+      ${row('بالهجري', hijri(o.at))}
+      ${row('متى', relLabel(o.at))}
+      ${row('الفئة', c.name)}
+      ${row('المكان', ev.place)}
+      ${row('التكرار', rep)}
+      ${row('التذكير', remindText(ev).replace(/ · .*$/, ''))}
+      ${row('ملاحظة', ev.note)}
+    </div>
+    <div class="sheet-actions">
+      <div class="btns"><button class="btn" id="odone">تم ✓</button><button class="btn sec" id="olog">تم وسجّله في يومياتي</button></div>
+      <div class="btns"><button class="btn sec" id="oedit">تعديل الموعد</button><a class="btn sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev, o.at)}">إلى تقويم Google</a></div>
+      <button class="btn sec" id="oclose">إغلاق</button>
+    </div>`, (close) => {
+    $('#oclose').onclick = close;
+    $('#oedit').onclick = () => { close(); openEvent(ev); };
+    const done = async (log) => { await markOcc(o, log); close(); };
+    $('#odone').onclick = () => done(false);
+    $('#olog').onclick = () => done(true);
+  });
+}
+async function markOcc(o, log) {
+  const ev = o.ev, atIso = o.at.toISOString();
+  must(await sb.from('diary_occ').upsert({ event_id: ev.id, occurrence_at: atIso, done: true, done_at: new Date().toISOString() }, { onConflict: 'event_id,occurrence_at' }));
+  if (ev.repeat === 'none') { must(await sb.from('diary_events').update({ done: true }).eq('id', ev.id)); ev.done = true; }
+  (S.doneOcc ||= new Set()).add(ev.id + '|' + atIso);
+  if (log) must(await sb.from('diary_entries').insert({ day: iso(o.at), at_time: ev.all_day ? null : `${pad(o.at.getHours())}:${pad(o.at.getMinutes())}`, category: ev.category, text: ev.title, people: ev.people || [], note: ev.note, event_id: ev.id }));
+  toast(log ? 'تم وسُجِّل في يومياتك' : 'تم ✓'); render();
 }
 async function markDone(ev, log) {
   if (log) {
