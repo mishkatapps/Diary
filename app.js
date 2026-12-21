@@ -313,7 +313,7 @@ async function renderCalendar() {
   for (let n = 1; n <= last.getDate(); n++) {
     const d = new Date(first.getFullYear(), first.getMonth(), n); const k = iso(d); const hp = hParts(d);
     const hl = hp.day === 1 ? new Intl.DateTimeFormat(HIJ, { month: 'short' }).format(d) : hp.day;
-    const dots = [...(byDay[k] || [])].slice(0, 3).map((c) => `<span style="background:${k === todayIso() ? 'var(--on-primary)' : cat(c).color}"></span>`).join('');
+    const dots = [...(byDay[k] || [])].some((c) => c !== 'place') ? `<span style="background:${k === todayIso() ? 'var(--on-primary)' : 'var(--primary)'}"></span>` : '';
     cells.push(`<button class="cell ${k === todayIso() ? 'today' : ''} ${evDays.has(k) ? 'event' : ''}" data-day="${k}" aria-label="${fmtFull.format(d)}"><span class="g">${n}</span><span class="h">${hl}</span><span class="dots">${dots}</span></button>`);
   }
   const h1 = hParts(first), h2 = hParts(last);
@@ -323,8 +323,7 @@ async function renderCalendar() {
       <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
       <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal">${cells.join('')}</div>
-      <div class="legend">${S.cats.map((c) => `<span><span class="dot sm" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('')}<span><span class="dot sm" style="background:var(--accent)"></span>إطار برتقالي = موعد</span></div>
-      <p class="hint">اضغط على أي يوم لفتحه وتسجيل أحداثه.</p>
+      <p class="hint">النقطة = أحداث مسجّلة في اليوم، والإطار المنقّط = موعد. اضغط على أي يوم لفتحه.</p>
     </main>`, { actions: [['mprev', 'السابق'], ['thism', 'هذا الشهر'], ['mnext', 'التالي'], ['fab', '+ موعد', 'primary']] });
   $('#mprev').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() - 1, 1)) });
   $('#mnext').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() + 1, 1)) });
