@@ -209,3 +209,9 @@ a{color:var(--primary)}
 @keyframes ring{0%,100%{transform:none}10%{transform:rotate(-12deg)}20%{transform:rotate(10deg)}30%{transform:rotate(-6deg)}40%{transform:none}}
 @media (prefers-reduced-motion: reduce){.evl.late .bell svg{animation:none}}
 [data-theme="dark"] .evl-t span{color:var(--muted)}
+
+/* حدث اليوم: سطر واحد بلا اسم الفئة */
+.entry.one{min-height:56px;padding:0;overflow:hidden;gap:0}
+.entry.one .bar{width:8px;min-height:56px;border-radius:0}
+.entry.one .t{flex:1;padding:12px 14px;font-size:18px;font-weight:700}
+.entry.one .x2{font-weight:600;color:var(--muted);white-space:nowrap}

@@ -247,7 +247,7 @@ function shell(inner, { actions = [] } = {}) {
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
     <nav class="nav" aria-label="التنقل">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${S.view === k ? 'on' : ''}" ${S.view === k ? 'aria-current="page"' : ''}>${NAVI[k]}${n}</button>`).join('')}</nav>`;
   app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab, b.dataset.tab === 'today' ? { day: todayIso() } : {}));
-  const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openEntry({ day: S.day }));
+  const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openAdd());
 }
 function go(view, opts = {}) { S.view = view; Object.assign(S, opts); render(); window.scrollTo(0, 0); }
 async function render() {
@@ -268,7 +268,7 @@ async function renderToday() {
     const auto = must(await sb.from('diary_entries').insert({ day: S.day, category: 'place', text: S.settings.default_place, ord: 0, source: 'auto' }).select());
     entries = [...auto, ...entries];
   }
-  const place = entries.find((e) => e.category === 'place');
+  const place = entries.find((e) => e.category === 'place'); S._place = place;
   const soon = isToday ? upcoming(7, 1).slice(0, 3) : [];
   ROWS = []; const d0 = fromIso(S.day), d1 = addDays(d0, 1); const dayEv = [];
   for (const ev of S.events) { if (ev.done && ev.repeat === 'none') continue; for (const at of occurrences(ev, d0, new Date(+d1 - 1))) if (!S.doneOcc?.has(ev.id + '|' + at.toISOString())) dayEv.push({ ev, at, past: at < new Date() }); }
@@ -281,8 +281,6 @@ async function renderToday() {
       <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(place?.text || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
     </header>
     <main class="main">
-      <h2 class="section-title">${S.day > todayIso() ? 'أضف موعدًا لهذا اليوم' : 'سجّل بسرعة'}</h2>
-      <div class="grid4">${S.cats.map((c) => `<button class="qbtn" data-q="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name.split(' ')[0])}</button>`).join('')}</div>
       <h2 class="section-title">أحداث ${isToday ? 'اليوم' : 'هذا اليوم'}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">
         ${entries.length ? entries.map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اختر فئة من الأعلى.</div>'}
@@ -300,8 +298,8 @@ async function renderToday() {
 }
 function entryRow(e) {
   const c = cat(e.category);
-  const sub = [c.name, e.people?.length ? e.people.join('، ') : '', e.amount != null ? `${+e.amount} جنيه` : ''].filter(Boolean).join(' · ');
-  return `<button class="entry" data-entry="${e.id}"><span class="time">${timeLabel(e.at_time)}</span><span class="bar" style="background:${c.color}"></span><span class="body"><span class="t">${esc(e.text)}</span><span class="s">${esc(sub)}${e.note ? ' — ' + esc(e.note) : ''}</span></span></button>`;
+  const extra = [e.at_time ? timeLabel(e.at_time) : '', e.amount != null ? `${+e.amount} جنيه` : ''].filter(Boolean).join('، ');
+  return `<button class="entry one" data-entry="${e.id}" aria-label="${esc(e.text)} — ${esc(c.name)}"><span class="bar" style="background:${c.color}"></span><span class="t">${esc(e.text)}${extra ? ` <span class="x2">(${esc(extra)})</span>` : ''}</span></button>`;
 }
 
 /* ---- Calendar ---- */
@@ -716,6 +714,21 @@ async function gcalImport(token) {
       close(); toast([ins.length ? `نُقل ${ins.length} موعد` : '', upd.length ? `حُدّث ${upd.length} موعد` : ''].filter(Boolean).join(' و')); go('upcoming');
       pushStatus().then((st) => { if (st === 'off') enablePush().catch(() => {}); }).catch(() => {});
     };
+  });
+}
+
+
+/* «+ إضافة»: اختيار الفئة أولًا، ثم نموذج الإدخال */
+function openAdd() {
+  const future = S.day > todayIso();
+  sheet(`<h2>${future ? 'موعد جديد في هذا اليوم' : 'ماذا تريد أن تسجّل؟'}</h2>
+    <div class="grid4">${S.cats.map((c) => `<button class="qbtn" data-q="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name.split(' ')[0])}</button>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn sec" id="cancel">إلغاء</button></div>`, (close) => {
+    $('#cancel').onclick = close;
+    document.querySelectorAll('#sheet-root [data-q]').forEach((b) => b.onclick = () => {
+      const q = b.dataset.q; close();
+      if (q === 'place' && !future) openPlace(S._place); else openEntry({ day: S.day, category: q });
+    });
   });
 }
 
