@@ -245,7 +245,10 @@ async function renderToday() {
     entries = [...auto, ...entries];
   }
   const place = entries.find((e) => e.category === 'place');
-  const soon = upcoming(7, 1).slice(0, 3);
+  const soon = isToday ? upcoming(7, 1).slice(0, 3) : [];
+  const d0 = fromIso(S.day), d1 = addDays(d0, 1); const dayEv = [];
+  for (const ev of S.events) { if (ev.done && ev.repeat === 'none') continue; for (const at of occurrences(ev, d0, new Date(+d1 - 1))) dayEv.push({ ev, at, past: at < new Date() && ev.repeat === 'none' }); }
+  dayEv.sort((a, b) => a.at - b.at);
   shell(`
     <header class="hero">
       <div class="hero-top">
@@ -262,12 +265,13 @@ async function renderToday() {
       <button class="place-chip" id="place">${ICON.pin}<span>${isToday ? 'أنا اليوم في' : 'المكان'}: <b>${esc(place?.text || 'لم يُسجَّل')}</b></span><span class="pill">تغيير</span></button>
     </header>
     <main class="main">
-      <h2 class="section-title">سجّل بسرعة</h2>
+      <h2 class="section-title">${S.day > todayIso() ? 'أضف موعدًا لهذا اليوم' : 'سجّل بسرعة'}</h2>
       <div class="grid4">${S.cats.map((c) => `<button class="qbtn" data-q="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.name.split(' ')[0])}</button>`).join('')}</div>
       <h2 class="section-title">أحداث ${isToday ? 'اليوم' : 'هذا اليوم'}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">
         ${entries.length ? entries.map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اختر فئة من الأعلى.</div>'}
       </div>
+      ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div style="display:flex;flex-direction:column;gap:8px">${dayEv.map(evRow).join('')}</div>` : ''}
       ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)}${o.ev.all_day ? '' : ' — ' + fmtTime.format(o.at)}</span>`).join('')}</div></div>` : ''}
     </main>`);
   $('#menu').onclick = () => go('settings');
@@ -278,6 +282,8 @@ async function renderToday() {
   $('#place').onclick = () => openPlace(place);
   app().querySelectorAll('[data-q]').forEach((b) => b.onclick = () => b.dataset.q === 'place' ? openPlace(place) : openEntry({ day: S.day, category: b.dataset.q }));
   app().querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(entries.find((e) => e.id === b.dataset.entry)));
+  app().querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => openEvent(S.events.find((e) => e.id === b.dataset.ev)));
+  app().querySelectorAll('[data-done]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); markDone(S.events.find((x) => x.id === b.dataset.done), b.dataset.log === '1'); });
 }
 function entryRow(e) {
   const c = cat(e.category);
@@ -687,7 +693,8 @@ function openPlace(entry) {
 }
 
 async function openEntry(e = {}) {
-  const isNew = !e.id; let sel = e.category || 'note'; let people = [...(e.people || [])];
+  const isNew = !e.id;
+  if (isNew && (e.day || S.day) > todayIso()) return openEvent(null, { day: e.day || S.day, category: e.category }); let sel = e.category || 'note'; let people = [...(e.people || [])];
   const sugs = await loadSugs().catch(() => ({}));
   sheet(`<h2>${isNew ? 'حدث جديد' : 'تعديل الحدث'}</h2>
     <div class="hint">${fmtFull.format(fromIso(e.day || S.day))} — ${hijri(fromIso(e.day || S.day))}</div>
@@ -721,11 +728,11 @@ async function openEntry(e = {}) {
   });
 }
 
-function openEvent(ev = null) {
-  const isNew = !ev; const base = ev ? new Date(ev.starts_at) : (() => { const d = fromIso(S.view === 'calendar' ? todayIso() : S.day); d.setHours(10, 0, 0, 0); if (d < new Date()) { const t = addDays(new Date(), 1); t.setHours(10, 0, 0, 0); return t; } return d; })();
-  let sel = ev?.category || 'note'; let rem = [...(ev?.remind_minutes || [1440])]; let rep = ev?.repeat || 'none'; let allDay = !!ev?.all_day; let modes = [...(ev?.alert_modes || ['sound', 'vibrate', 'text'])];
+function openEvent(ev = null, preset = {}) {
+  const isNew = !ev; const base = ev ? new Date(ev.starts_at) : (() => { const d = fromIso(preset.day || (S.view === 'calendar' ? todayIso() : S.day)); d.setHours(10, 0, 0, 0); if (d < new Date()) { const t = addDays(new Date(), 1); t.setHours(10, 0, 0, 0); return t; } return d; })();
+  let sel = ev?.category || preset.category || 'note'; let rem = [...(ev?.remind_minutes || [1440])]; let rep = ev?.repeat || 'none'; let allDay = !!ev?.all_day; let modes = [...(ev?.alert_modes || ['sound', 'vibrate', 'text'])];
   sheet(`<h2>${isNew ? 'موعد جديد' : 'تعديل الموعد'}</h2>
-    <div class="field"><label for="et">العنوان</label><input class="input" id="et" value="${esc(ev?.title || '')}" placeholder="مثال: كشف أسنان — عين شمس التخصصي"></div>
+    <div class="field"><label for="et">العنوان</label><input class="input" id="et" value="${esc(ev?.title || preset.title || '')}" placeholder="مثال: كشف أسنان — عين شمس التخصصي"></div>
     <div class="row2"><div class="field"><label for="ed">التاريخ</label><input class="input" id="ed" type="date" value="${iso(base)}"></div>
       <div class="field"><label for="eh">الوقت</label><input class="input" id="eh" type="time" value="${pad(base.getHours())}:${pad(base.getMinutes())}"></div></div>
     <div class="hint" id="ehj"></div>
