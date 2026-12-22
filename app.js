@@ -147,7 +147,9 @@ function relLabel(at) {
 }
 const REMIND = [[0, 'وقت الموعد'], [15, '15 دقيقة'], [60, 'ساعة'], [120, 'ساعتين'], [1440, 'يوم'], [4320, '3 أيام'], [10080, 'أسبوع']];
 const REPEAT = [['none', 'مرة واحدة'], ['weekly', 'أسبوعيًا'], ['monthly', 'شهريًا'], ['yearly', 'سنويًا'], ['hijri_monthly', 'كل شهر هجري'], ['hijri_yearly', 'كل سنة هجرية'], ['every_n_days', 'كل عدد أيام']];
-const remindText = (ev) => { const r = (ev.remind_minutes || []).slice().sort((a, b) => b - a).map((m) => (REMIND.find((x) => x[0] === m) || [m, durText(m)])[1]); const rep = ev.repeat !== 'none' ? ' · ' + (ev.repeat === 'every_n_days' ? `كل ${ev.repeat_every} يوم` : ev.repeat === 'monthly' && ev.repeat_every > 1 ? `كل ${ev.repeat_every} أشهر` : REPEAT.find((x) => x[0] === ev.repeat)[1]) : ''; const am = (ev.alert_modes || ALERTS.map((a) => a[0])).map((m) => (ALERTS.find((a) => a[0] === m) || [m, m])[1]).join('، '); return (r.length ? 'تذكير: ' + r.map((x) => x === 'وقت الموعد' ? x : 'قبلها ' + x).join(' + ') + (am ? ` (${am})` : '') : 'بدون تذكير') + rep; };
+const KNOW = 'عُلِم';
+const SCHEDULE_TXT = `قبلها بيوم: تنبيهان (10 ص و8 م) حتى «${KNOW}» · يوم الموعد: كل ساعتين حتى «${KNOW}» · بعد الموعد: كل ساعة حتى «تم»`;
+const remindText = (ev) => { const rep = ev.repeat !== 'none' ? ' · ' + (ev.repeat === 'every_n_days' ? `كل ${ev.repeat_every} يوم` : ev.repeat === 'monthly' && ev.repeat_every > 1 ? `كل ${ev.repeat_every} أشهر` : REPEAT.find((x) => x[0] === ev.repeat)[1]) : ''; const am = (ev.alert_modes || ALERTS.map((a) => a[0])).map((m) => (ALERTS.find((a) => a[0] === m) || [m, m])[1]).join('، '); return `تذكير قبلها بيوم ويوم الموعد${am ? ` (${am})` : ''}` + rep; };
 function durText(m) {
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60; const parts = [];
   if (d) parts.push(d === 1 ? 'يوم' : d === 2 ? 'يومين' : d > 10 ? `${d} يومًا` : `${d} أيام`);
@@ -405,7 +407,8 @@ function openOcc(o) {
       ${row('ملاحظة', ev.note)}
     </div>
     <div class="sheet-actions">
-      <div class="btns"><button class="btn" id="odone">تم ✓</button><button class="btn sec" id="olog">تم وسجّله في يومياتي</button></div>
+      ${o.past ? '' : `<button class="btn" id="oknow" style="width:100%">${KNOW}</button>`}
+      <div class="btns"><button class="btn ${o.past ? '' : 'sec'}" id="odone">تم ✓</button><button class="btn sec" id="olog">تم وسجّله في يومياتي</button></div>
       <div class="btns"><button class="btn sec" id="oedit">تعديل الموعد</button><a class="btn sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev, o.at)}">إلى تقويم Google</a></div>
       <button class="btn sec" id="oclose">إغلاق</button>
     </div>`, (close) => {
@@ -413,6 +416,7 @@ function openOcc(o) {
     $('#oedit').onclick = () => { close(); openEvent(ev); };
     const done = async (log) => { await markOcc(o, log); close(); };
     $('#odone').onclick = () => done(false);
+    const kn = $('#oknow'); if (kn) kn.onclick = async () => { must(await sb.from('diary_occ').upsert({ event_id: ev.id, occurrence_at: o.at.toISOString(), known: true, known_eve: true }, { onConflict: 'event_id,occurrence_at' })); close(); toast(KNOW + ' ✓ — سيعود التنبيه عند حلول الموعد'); };
     $('#olog').onclick = () => done(true);
   });
 }
@@ -909,7 +913,7 @@ function openEvent(ev = null, preset = {}) {
       <div class="field"><label for="eh">الوقت</label><input class="input" id="eh" type="time" value="${pad(base.getHours())}:${pad(base.getMinutes())}"></div></div>
     <div class="hint" id="ehj"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="ead" ${allDay ? 'checked' : ''} style="width:20px;height:20px"> طوال اليوم (بدون وقت)</label>
-    <div class="field"><span class="lbl">ذكّرني قبلها</span><div class="chips" id="rm"></div></div>
+    <div class="field"><span class="lbl">التذكير</span><div class="schedule"><div>📅 <b>قبلها بيوم:</b> تنبيهان (10 صباحًا و8 مساءً) حتى تختار «${KNOW}»</div><div>⏰ <b>يوم الموعد:</b> كل ساعتين قبل الموعد حتى تختار «${KNOW}»</div><div>🔔 <b>بعد الموعد:</b> كل ساعة حتى تختار «تم»</div></div></div>
     <div class="field"><span class="lbl">طريقة التنبيه</span><div class="chips" id="am"></div></div>
     <div class="field"><span class="lbl">التكرار</span><div class="chips" id="rp"></div><input class="input" id="rn" type="number" min="1" placeholder="كل كم؟" value="${ev?.repeat_every || ''}" style="display:none"></div>
     <div class="row2"><div class="field"><label for="ep">المكان</label><input class="input" id="ep" value="${esc(ev?.place || '')}" list="plist"><datalist id="plist">${S.places.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div><div></div></div>
@@ -919,13 +923,11 @@ function openEvent(ev = null, preset = {}) {
     const hj = () => { const v = $('#ed').value; if (v) $('#ehj').textContent = 'الموافق: ' + fmtFull.format(fromIso(v)) + ' — ' + hijri(fromIso(v)); };
     $('#ed').oninput = hj; hj(); bindMics();
     const draw = () => {
-      $('#rm').innerHTML = chipsHtml(REMIND.map(([m, n]) => [String(m), n]), rem.map(String), 'rm');
       $('#rp').innerHTML = chipsHtml(REPEAT, [rep], 'rp');
       $('#rn').style.display = rep === 'every_n_days' || rep === 'monthly' ? '' : 'none'; $('#rn').placeholder = rep === 'monthly' ? 'كل كم شهر؟ (1 = كل شهر)' : 'كل كم يوم؟';
       $('#am').innerHTML = chipsHtml(ALERTS, modes, 'amd');
       document.querySelectorAll('[data-amd]').forEach((b) => b.onclick = () => { const m = b.dataset.amd; modes = modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]; if (!modes.length) modes = ['text']; draw(); });
       $('#eh').disabled = $('#ead').checked;
-      document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { const m = +b.dataset.rm; rem = rem.includes(m) ? rem.filter((x) => x !== m) : [...rem, m]; draw(); });
       document.querySelectorAll('[data-rp]').forEach((b) => b.onclick = () => { rep = b.dataset.rp; draw(); });
     };
     $('#ead').onchange = draw; draw();
@@ -958,36 +960,61 @@ async function backfillPlace() {
 }
 
 
-/* رسالة على الشاشة لكل موعد حلّ ولم يُضغط «تم» — تعود كل ساعتين */
-const SNOOZE_MS = 2 * 3600 * 1000;
+/* رسالة على الشاشة: قبل الموعد بيوم وفي يومه حتى «عُلِم»، وبعده كل ساعة حتى «تم» */
 const snoozes = () => { try { return JSON.parse(localStorage.getItem('diary_snooze') || '{}'); } catch (e) { return {}; } };
-function snooze(ack) { const m = snoozes(); m[ack] = Date.now() + SNOOZE_MS; for (const k in m) if (m[k] < Date.now() - 864e5) delete m[k]; try { localStorage.setItem('diary_snooze', JSON.stringify(m)); } catch (e) {} }
+function snooze(key, ms) { const m = snoozes(); m[key] = Date.now() + ms; for (const k in m) if (m[k] < Date.now() - 864e5) delete m[k]; try { localStorage.setItem('diary_snooze', JSON.stringify(m)); } catch (e) {} }
 let alarmOpen = false;
 async function checkAlarms() {
-  if (!S.user || alarmOpen || S.settings.data?.nag === false) return;
-  const since = new Date(Date.now() - 7 * 864e5).toISOString();
-  const { data } = await sb.from('diary_occ').select('*').eq('done', false).gte('occurrence_at', since).lte('occurrence_at', new Date().toISOString());
-  const sn = snoozes();
-  const due = (data || []).map((o) => ({ o, ev: S.events.find((e) => e.id === o.event_id) })).filter((x) => x.ev && !(x.ev.done && x.ev.repeat === 'none') && !(sn[x.o.ack] > Date.now()));
-  if (!due.length) return;
-  alarmOpen = true; localAlert(due[0].ev.alert_modes);
+  if (!S.user || alarmOpen) return;
+  const now = new Date(), H = now.getHours(), nagOn = S.settings.data?.nag !== false;
+  const { data } = await sb.from('diary_occ').select('*').gte('occurrence_at', new Date(+now - 7 * 864e5).toISOString()).lte('occurrence_at', addDays(now, 2.2).toISOString());
+  const occ = {}; for (const o of data || []) occ[o.event_id + '|' + new Date(o.occurrence_at).toISOString()] = o;
+  const sn = snoozes(); const items = [];
+  // بعد الموعد
+  for (const o of data || []) {
+    if (o.done || new Date(o.occurrence_at) > now) continue;
+    const ev = S.events.find((e) => e.id === o.event_id); if (!ev || (ev.done && ev.repeat === 'none')) continue;
+    const key = o.event_id + '|' + new Date(o.occurrence_at).toISOString();
+    if (!(sn[key + '|done'] > Date.now()) && (nagOn || !o.last_nag)) items.push({ kind: 'done', ev, at: new Date(o.occurrence_at), key, o });
+  }
+  // قبل الموعد
+  const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
+  for (const u of upcoming(2.2, 0)) {
+    if (u.past) continue; const key = u.ev.id + '|' + u.at.toISOString(); const o = occ[key] || {};
+    if (o.done) continue;
+    const d0 = new Date(u.at); d0.setHours(0, 0, 0, 0); const n = Math.round((d0 - t0) / 864e5);
+    if (n === 1 && H >= 10 && !o.known_eve && !(sn[key + '|eve'] > Date.now())) items.push({ kind: 'eve', ev: u.ev, at: u.at, key });
+    else if (n === 0 && !u.ev.all_day && nagOn && !o.known && !(sn[key + '|day'] > Date.now())) items.push({ kind: 'day', ev: u.ev, at: u.at, key });
+  }
+  if (!items.length) return;
+  alarmOpen = true; localAlert(items[0].ev.alert_modes);
   const root = document.createElement('div'); root.className = 'alarm'; root.setAttribute('role', 'alertdialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'alarm-t');
+  const head = { done: 'لم يُسجَّل «تم» بعد', day: 'موعد اليوم', eve: 'موعد غدًا' };
+  const later = { done: 3600e3, day: 2 * 3600e3, eve: 0 };
+  const close = () => { root.remove(); alarmOpen = false; };
   const draw = () => {
-    root.innerHTML = `<div class="box"><h2 id="alarm-t">${ICON.bell} حان الموعد</h2>
-      ${due.map((x, i) => { const at = new Date(x.o.occurrence_at); return `<div class="item"><b>${esc(x.ev.title)}</b><span>${fmtFull.format(at)}${x.ev.all_day ? '' : ' — ' + fmtTime.format(at)} · ${relLabel(at)}</span>
-        <div class="btns"><button class="btn" data-adone="${i}">تم ✓</button><button class="btn sec" data-alog="${i}">تم وسجّله في يومياتي</button></div></div>`; }).join('')}
-      <button class="btn sec" id="alater">ذكّرني بعد ساعتين</button></div>`;
-    const finish = async (i, log) => {
-      const x = due[i];
+    const allPre = items.every((x) => x.kind !== 'done');
+    root.innerHTML = `<div class="box"><h2 id="alarm-t">${ICON.bell} ${allPre ? 'تنبيه بموعد قادم' : 'حان الموعد'}</h2>
+      ${items.map((x, i) => `<div class="item"><span class="k">${head[x.kind]}</span><b>${esc(x.ev.title)}</b><span>${fmtFull.format(x.at)}${x.ev.all_day ? '' : ' — ' + fmtTime.format(x.at)} · ${relLabel(x.at)}</span>
+        <div class="btns">${x.kind === 'done' ? `<button class="btn" data-adone="${i}">تم ✓</button><button class="btn sec" data-alog="${i}">تم وسجّله في يومياتي</button>` : `<button class="btn" data-aknow="${i}">${KNOW}</button>`}</div></div>`).join('')}
+      <button class="btn sec" id="alater">لاحقًا</button></div>`;
+    const drop = (i) => { items.splice(i, 1); if (items.length) draw(); else { close(); render(); } };
+    root.querySelectorAll('[data-adone],[data-alog]').forEach((b) => b.onclick = async () => {
+      const i = +(b.dataset.adone ?? b.dataset.alog); const x = items[i]; const log = 'alog' in b.dataset;
       must(await sb.from('diary_occ').update({ done: true, done_at: new Date().toISOString() }).eq('ack', x.o.ack));
       if (x.ev.repeat === 'none') { must(await sb.from('diary_events').update({ done: true }).eq('id', x.ev.id)); x.ev.done = true; }
-      if (log) { const at = new Date(x.o.occurrence_at); must(await sb.from('diary_entries').insert({ day: iso(at), at_time: x.ev.all_day ? null : `${pad(at.getHours())}:${pad(at.getMinutes())}`, category: x.ev.category, text: x.ev.title, people: x.ev.people || [], note: x.ev.note, event_id: x.ev.id })); }
-      due.splice(i, 1); toast(log ? 'تم وسُجِّل في يومياتك' : 'تم');
-      if (due.length) draw(); else { root.remove(); alarmOpen = false; render(); }
+      if (log) must(await sb.from('diary_entries').insert({ day: iso(x.at), at_time: x.ev.all_day ? null : `${pad(x.at.getHours())}:${pad(x.at.getMinutes())}`, category: x.ev.category, text: x.ev.title, note: x.ev.note, event_id: x.ev.id }));
+      toast(log ? 'تم وسُجِّل في يومياتك' : 'تم ✓'); drop(i);
+    });
+    root.querySelectorAll('[data-aknow]').forEach((b) => b.onclick = async () => {
+      const x = items[+b.dataset.aknow];
+      must(await sb.from('diary_occ').upsert({ event_id: x.ev.id, occurrence_at: x.at.toISOString(), ...(x.kind === 'eve' ? { known_eve: true } : { known: true, known_eve: true }) }, { onConflict: 'event_id,occurrence_at' }));
+      toast(KNOW + ' ✓'); drop(+b.dataset.aknow);
+    });
+    root.querySelector('#alater').onclick = () => {
+      for (const x of items) { let ms = later[x.kind]; if (x.kind === 'eve') { const n = new Date(); const t = new Date(n); t.setHours(n.getHours() < 20 ? 20 : 24, 0, 0, 0); ms = t - n; } snooze(x.key + '|' + x.kind, ms); }
+      close();
     };
-    root.querySelectorAll('[data-adone]').forEach((b) => b.onclick = () => finish(+b.dataset.adone, false));
-    root.querySelectorAll('[data-alog]').forEach((b) => b.onclick = () => finish(+b.dataset.alog, true));
-    root.querySelector('#alater').onclick = () => { due.forEach((x) => snooze(x.o.ack)); root.remove(); alarmOpen = false; };
     root.querySelector('button')?.focus();
   };
   draw(); document.body.appendChild(root);
@@ -1029,8 +1056,8 @@ async function realBoot() {
     const tok = (await sb.auth.getSession()).data.session?.provider_token;
     if (tok) gcalImport(tok); else toast('لم يصل إذن Google. حاول مرة أخرى.');
   } else render();
-  checkReminders(); checkAlarms().catch(() => {}); setInterval(() => { checkReminders(); checkAlarms().catch(() => {}); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); checkAlarms().catch(() => {}); } });
+  checkAlarms().catch(() => {}); setInterval(() => { checkAlarms().catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms().catch(() => {}); } });
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && !S.user) boot().catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
