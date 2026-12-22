@@ -538,6 +538,7 @@ function renderSettings() {
         <div class="btns"><button class="btn small sec" id="xlsx">تنزيل ملف Excel</button><button class="btn small sec" id="gsheet">إنشاء Google Sheets</button></div>
         <div class="hint" id="expst" aria-live="polite"></div>
       </div>
+      <button class="btn sec" id="upd">تحديث التطبيق لآخر نسخة</button>
       <button class="btn warn" id="out">تسجيل الخروج</button>
       ${MISHKAT}
       <p class="credit">${esc(S.user?.email || '')}</p>
@@ -546,6 +547,7 @@ function renderSettings() {
   photoQuota().then((q) => { const el = $('#phquota'); if (el) el.innerHTML = quotaHtml(q); });
   $('#pharch').onclick = () => go('photos');
   $('#nag').onchange = async (e) => { S.settings.data = { ...(S.settings.data || {}), nag: e.target.checked }; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data })); toast('تم الحفظ'); };
+  $('#upd').onclick = async () => { toast('جارٍ التحديث…'); try { for (const k of await caches.keys()) await caches.delete(k); const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {} location.reload(); };
   $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $('#defplace').onchange = async (e) => { const v = e.target.value || null; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: v })); S.settings.default_place = v; toast('تم الحفظ'); };
   const showPst = async () => { const st = await pushStatus().catch(() => 'unsupported'); $('#pst').textContent = st === 'on' ? '✓ التنبيهات مفعّلة على هذا الجهاز.' : st === 'unsupported' ? 'هذا المتصفح لا يدعم التنبيهات.' : 'التنبيهات غير مفعّلة على هذا الجهاز بعد.'; $('#pon').style.display = st === 'on' ? 'none' : ''; };
