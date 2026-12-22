@@ -231,3 +231,16 @@ a{color:var(--primary)}
 
 .schedule{display:flex;flex-direction:column;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.7}
 .alarm .item .k{font-size:14px;font-weight:800;color:var(--accent)}
+
+.quota{display:flex;flex-direction:column;gap:8px}
+.qtxt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:16px}.qtxt b{font-size:18px}.qtxt span{color:var(--muted);font-weight:600}
+.qbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.qbar span{display:block;height:100%}
+.qnote{font-size:14px;color:var(--muted);font-weight:600}
+.linkbtn{border:0;background:none;color:var(--primary);font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit;padding:0}
+.archgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.arch{display:flex;flex-direction:column;gap:3px;min-width:0}
+.arch.on .ph{outline:4px solid #B3261E;outline-offset:-4px}
+.arch .pick{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.9);display:grid;place-items:center}
+.arch .pick input{width:20px;height:20px}
+.arch .cap{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arch .cap.d{font-weight:500;color:var(--muted)}
+.actionbar button.warn{background:#B3261E;color:#fff;border-color:#B3261E}.actionbar button:disabled{opacity:.5}

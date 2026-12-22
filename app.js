@@ -242,12 +242,13 @@ const NAVI = {
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>',
 };
 /* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
+const navOf = (v) => v === 'log' ? 'search' : v === 'photos' ? 'settings' : v;
 function shell(inner, { actions = [] } = {}) {
   const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'البحث'], ['settings', 'الإعدادات']];
   app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `${inner}
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
-    <nav class="nav" aria-label="التنقل">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${(S.view === 'log' ? 'search' : S.view) === k ? 'on' : ''}" ${(S.view === 'log' ? 'search' : S.view) === k ? 'aria-current="page"' : ''}>${NAVI[k]}${n}</button>`).join('')}</nav>`;
+    <nav class="nav" aria-label="التنقل">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${navOf(S.view) === k ? 'on' : ''}" ${navOf(S.view) === k ? 'aria-current="page"' : ''}>${NAVI[k]}${n}</button>`).join('')}</nav>`;
   app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab, b.dataset.tab === 'today' ? { day: todayIso() } : {}));
   const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openAdd());
 }
@@ -260,6 +261,7 @@ async function render() {
     else if (S.view === 'search') await renderSearch();
     else if (S.view === 'settings') renderSettings();
     else if (S.view === 'log') await renderLog();
+    else if (S.view === 'photos') await renderPhotos();
   } catch (e) { toast('تعذر التحميل: ' + e.message); }
 }
 
@@ -528,6 +530,11 @@ function renderSettings() {
         <div class="hint" id="impst" aria-live="polite"></div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="section-title">الصور</h2>
+        <div id="phquota" class="hint">جارٍ الحساب…</div>
+        <button class="btn small sec" id="pharch">أرشيف الصور (عرض وحذف)</button>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">تصدير البيانات</h2>
         <p class="hint" style="margin:0">كل اليوميات والمواعيد في جدولين: «اليوميات» و«المواعيد».</p>
         <div class="btns"><button class="btn small sec" id="xlsx">تنزيل ملف Excel</button><button class="btn small sec" id="gsheet">إنشاء Google Sheets</button></div>
@@ -538,6 +545,8 @@ function renderSettings() {
       <p class="credit">${esc(S.user?.email || '')}</p>
     </main>`, { fab: false });
   app().querySelectorAll('[data-theme-pick]').forEach((b) => b.onclick = () => { setTheme(b.dataset.themePick, true); renderSettings(); });
+  photoQuota().then((q) => { const el = $('#phquota'); if (el) el.innerHTML = quotaHtml(q); });
+  $('#pharch').onclick = () => go('photos');
   $('#nag').onchange = async (e) => { S.settings.data = { ...(S.settings.data || {}), nag: e.target.checked }; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data })); toast('تم الحفظ'); };
   $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $('#defplace').onchange = async (e) => { const v = e.target.value || null; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: v })); S.settings.default_place = v; toast('تم الحفظ'); };
@@ -805,13 +814,62 @@ function viewPhoto(url) {
   const d = document.createElement('div'); d.className = 'phview'; d.innerHTML = `<img src="${url}" alt="صورة"><button class="btn">إغلاق</button>`;
   d.onclick = () => d.remove(); document.body.appendChild(d);
 }
+async function photoQuota() {
+  const { data } = await sb.from('diary_photos').select('bytes');
+  const used = (data || []).length, bytes = (data || []).reduce((a, p) => a + (p.bytes || 0), 0);
+  return { used, left: Math.max(0, PH_TOTAL - used), mb: bytes / 1048576 };
+}
+function quotaHtml(q) {
+  const pct = Math.min(100, Math.round(q.used / PH_TOTAL * 100)); const col = q.left === 0 ? '#B3261E' : q.left <= 30 ? '#B5611A' : 'var(--primary)';
+  return `<div class="quota"><div class="qtxt"><b style="color:${col}">متاح لك ${q.left} صورة</b><span>مستخدم ${q.used} من ${PH_TOTAL} · ${q.mb.toFixed(1)} ميجا</span></div>
+    <div class="qbar"><span style="width:${pct}%;background:${col}"></span></div>
+    <span class="qnote">${q.left === 0 ? 'وصلت إلى الحد الأقصى. احذف صورًا من «أرشيف الصور» لتتمكن من إضافة غيرها.' : q.left <= 30 ? 'اقتربت من الحد الأقصى. يمكنك حذف صور قديمة من «أرشيف الصور».' : `حتى ${PH_PER_ENTRY} صور لكل حدث، وكل صورة أقل من 1 ميجا.`}</span></div>`;
+}
+async function renderPhotos() {
+  const [q, res] = await Promise.all([photoQuota(), sb.from('diary_photos').select('id,path,bytes,entry_id,created_at').order('created_at', { ascending: false }).limit(PH_TOTAL)]);
+  const list = res.data || [];
+  const ents = {}; const ids = [...new Set(list.map((p) => p.entry_id))];
+  for (let k = 0; k < ids.length; k += 150) for (const e of (await sb.from('diary_entries').select('*').in('id', ids.slice(k, k + 150))).data || []) ents[e.id] = e;
+  const urls = {}; for (let k = 0; k < list.length; k += 100) { const { data } = await sb.storage.from(PH_BUCKET).createSignedUrls(list.slice(k, k + 100).map((p) => p.path), 3600); (data || []).forEach((u, i) => { urls[list[k + i].id] = u.signedUrl; }); }
+  const sel = new Set();
+  shell(`
+    <div class="page-head"><h1>أرشيف الصور</h1></div>
+    <main class="main">
+      <div class="card">${quotaHtml(q)}</div>
+      <div class="hint" id="selhint">اضغط على الصورة لعرضها، أو علّم على أكثر من صورة ثم اضغط «حذف المحدد».</div>
+      ${list.length ? `<div class="archgrid">${list.map((p) => { const e = ents[p.entry_id]; return `<div class="arch"><div class="ph"><img src="${urls[p.id] || ''}" data-open="${p.id}" alt="صورة" loading="lazy"><label class="pick" aria-label="تحديد"><input type="checkbox" data-pick="${p.id}"></label></div><span class="cap">${e ? esc(e.text) : ''}</span><span class="cap d">${e ? fmtDayMonth.format(fromIso(e.day)) + ' ' + e.day.slice(0, 4) : ''}</span></div>`; }).join('')}</div>` : '<div class="empty">لا توجد صور بعد. أضف صورة من شاشة أي حدث.</div>'}
+    </main>`, { actions: [['phback', 'رجوع'], ['phdel', 'حذف المحدد (0)', 'warn']] });
+  const upd = () => { const b = $('#phdel'); b.textContent = `حذف المحدد (${sel.size})`; b.disabled = !sel.size; };
+  upd();
+  $('#phback').onclick = () => go('settings');
+  const delIds = async (idsToDel) => {
+    const ps = list.filter((p) => idsToDel.includes(p.id));
+    if (!confirm(`حذف ${ps.length} ${ps.length === 1 ? 'صورة' : 'صور'} نهائيًا؟ لا يمكن التراجع.`)) return false;
+    await sb.storage.from(PH_BUCKET).remove(ps.map((p) => p.path));
+    must(await sb.from('diary_photos').delete().in('id', ps.map((p) => p.id)));
+    S.photoCount = {}; toast(`تم حذف ${ps.length} ${ps.length === 1 ? 'صورة' : 'صور'} ✓`); render(); return true;
+  };
+  $('#phdel').onclick = () => sel.size && delIds([...sel]);
+  app().querySelectorAll('[data-pick]').forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.pick) : sel.delete(c.dataset.pick); c.closest('.arch').classList.toggle('on', c.checked); upd(); });
+  app().querySelectorAll('[data-open]').forEach((im) => im.onclick = () => {
+    const p = list.find((x) => x.id === im.dataset.open); const e = ents[p.entry_id];
+    const d = document.createElement('div'); d.className = 'phview';
+    d.innerHTML = `<img src="${urls[p.id]}" alt="صورة">${e ? `<div style="color:#fff;font-weight:700;text-align:center">${esc(e.text)} — ${fmtFull.format(fromIso(e.day))}</div>` : ''}<div class="btns" style="width:100%;max-width:420px"><button class="btn warn" data-x="del">حذف الصورة</button>${e ? '<button class="btn sec" data-x="ent">فتح الحدث</button>' : ''}<button class="btn sec" data-x="close">إغلاق</button></div>`;
+    d.onclick = async (ev) => { const x = ev.target.dataset?.x; if (ev.target === d || x === 'close') d.remove(); else if (x === 'del') { if (await delIds([p.id])) d.remove(); } else if (x === 'ent') { d.remove(); openEntry(e); } };
+    document.body.appendChild(d);
+  });
+}
 function photoEditor(entryId) {
-  let cur = [], add = [], drop = [];
+  let cur = [], add = [], drop = [], left = null;
+  photoQuota().then((q) => { left = q.left; draw(); });
   const draw = () => {
     const n = cur.length - drop.length + add.length;
+    const rem = left == null ? null : left - add.length + drop.length;
+    const qi = $('#phq'); if (qi) qi.innerHTML = rem == null ? '' : rem <= 0 ? `<span style="color:#B3261E;font-weight:700">وصلت إلى الحد الأقصى (${PH_TOTAL} صورة).</span> <button type="button" class="linkbtn" id="phgo">احذف صورًا من الأرشيف</button>` : `متاح لك ${rem} صورة من ${PH_TOTAL}${rem <= 30 ? ' — <button type="button" class="linkbtn" id="phgo">إدارة الأرشيف</button>' : ''}`;
+    const g = $('#phgo'); if (g) g.onclick = () => { document.querySelector('#sheet-root').innerHTML = ''; go('photos'); };
     $('#phg').innerHTML = cur.filter((p) => !drop.includes(p.id)).map((p) => `<div class="ph"><img src="${p.url || ''}" data-view="${p.url || ''}" alt="صورة"><button type="button" data-drop="${p.id}" aria-label="حذف الصورة">×</button></div>`).join('')
       + add.map((a, i) => `<div class="ph"><img src="${a.url}" data-view="${a.url}" alt="صورة جديدة"><button type="button" data-undo="${i}" aria-label="إزالة">×</button></div>`).join('')
-      + (n < PH_PER_ENTRY ? `<button type="button" class="ph addph" id="phadd">＋<span>صورة</span></button>` : '');
+      + (n < PH_PER_ENTRY && (rem == null || rem > 0) ? `<button type="button" class="ph addph" id="phadd">＋<span>صورة</span></button>` : '');
     $('#phg').querySelectorAll('[data-drop]').forEach((b) => b.onclick = () => { drop.push(b.dataset.drop); draw(); });
     $('#phg').querySelectorAll('[data-undo]').forEach((b) => b.onclick = () => { add.splice(+b.dataset.undo, 1); draw(); });
     $('#phg').querySelectorAll('[data-view]').forEach((b) => b.onclick = () => b.dataset.view && viewPhoto(b.dataset.view));
@@ -821,6 +879,7 @@ function photoEditor(entryId) {
     const files = [...ev.target.files]; ev.target.value = '';
     for (const f of files) {
       if (cur.length - drop.length + add.length >= PH_PER_ENTRY) { toast(`الحد الأقصى ${PH_PER_ENTRY} صور للحدث`); break; }
+      if (left != null && left - add.length + drop.length <= 0) { toast(`وصلت إلى الحد الأقصى (${PH_TOTAL} صورة). احذف صورًا من «أرشيف الصور» في الإعدادات`); break; }
       try { const blob = await compressImage(f); add.push({ blob, url: URL.createObjectURL(blob) }); draw(); } catch (e) { toast(e.message); }
     }
   };
@@ -840,6 +899,7 @@ function photoEditor(entryId) {
         }
       }
       if (S.photoCount) S.photoCount[id] = cur.length - drop.length + add.length;
+      if (add.length && left != null) { const r = left - add.length + drop.length; if (r <= 30) setTimeout(() => toast(r <= 0 ? `وصلت إلى الحد الأقصى (${PH_TOTAL} صورة)` : `تنبيه: متبقٍ لك ${r} صورة فقط من ${PH_TOTAL}`), 1500); }
     },
     async removeAll() { if (cur.length) await sb.storage.from(PH_BUCKET).remove(cur.map((p) => p.path)); },
   };
@@ -879,7 +939,7 @@ async function openEntry(e = {}) {
     <div class="row2"><div class="field"><label for="tm">الوقت (اختياري)</label><input class="input" id="tm" type="time" value="${esc(e.at_time?.slice(0, 5) || '')}"></div>
       <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div></div>
     <div class="field"><label for="nt">ملاحظة</label><div class="withmic"><textarea class="input" id="nt">${esc(e.note || '')}</textarea>${micBtn('nt')}</div></div>
-    <div class="field"><span class="lbl">الصور (حتى ${PH_PER_ENTRY} صور للحدث)</span><div class="phgrid" id="phg"></div><input type="file" id="phf" accept="image/*" multiple hidden></div>
+    <div class="field"><span class="lbl">الصور (حتى ${PH_PER_ENTRY} صور للحدث)</span><div class="phgrid" id="phg"></div><div class="hint" id="phq"></div><input type="file" id="phf" accept="image/*" multiple hidden></div>
     <div class="row2"><div class="field"><label for="dy">التاريخ</label><input class="input" id="dy" type="date" value="${e.day || S.day}"></div><div></div></div>
     <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     const drawSugs = () => {
