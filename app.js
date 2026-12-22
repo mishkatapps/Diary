@@ -491,7 +491,7 @@ async function renderSearch() {
     <div class="page-head"><h1>البحث والسجل</h1></div>
     <main class="main">
       <button class="btn" id="openlog" style="width:100%">📖 استعراض السجل كله (شهرًا بشهر)</button>
-      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل يومياتك…" aria-label="ابحث في يومياتك" value="${esc(S.q || '')}">${ICON.search}</form>
+      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل يومياتك…" aria-label="ابحث في يومياتك" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form>
       <div id="results"></div>
       <div class="memory"><h2 class="section-title" style="color:var(--hero-ink)">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
         ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
@@ -508,10 +508,12 @@ async function renderSearch() {
     </main>`);
   $('#openlog').onclick = () => go('log', { logMonth: S.day.slice(0, 7) });
   const doSearch = async () => {
-    const q = $('#q').value.trim(); S.q = q; const box = $('#results');
+    const q = $('#q').value.trim(); S.q = q; const tok = (doSearch.t = (doSearch.t || 0) + 1); const box = $('#results');
     if (!q) { box.innerHTML = ''; return; }
     box.innerHTML = '<div class="hint">جارٍ البحث…</div>';
-    const rows = must(await sb.from('diary_entries').select('*').or(`text.ilike.%${q.replace(/[%,()]/g, ' ')}%,note.ilike.%${q.replace(/[%,()]/g, ' ')}%`).order('day', { ascending: false }).limit(300)) || [];
+    const qq = nh(q).replace(/[%,()"\\*]/g, ' ').trim();
+    const rows = must(await sb.from('diary_entries').select('*').or(`text.ilike."%${qq}%",note.ilike."%${qq}%"`).order('day', { ascending: false }).limit(300)) || [];
+    if (tok !== doSearch.t) return;
     await loadPhotoCounts(rows.map((r) => r.id));
     let html = `<div class="hint">${rows.length >= 300 ? 'أكثر من 300' : rows.length} نتيجة في اليوميات</div>`;
     let last = ''; for (const r of rows) { if (r.day !== last) { last = r.day; html += `<button class="result-day" data-goday="${r.day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(r.day))}</button>`; } html += entryRow(r); }
@@ -519,7 +521,8 @@ async function renderSearch() {
     box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
     box.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rows.find((e) => e.id === b.dataset.entry)));
   };
-  $('#sf').onsubmit = (e) => { e.preventDefault(); doSearch(); };
+  $('#sf').onsubmit = (e) => { e.preventDefault(); $('#q').blur(); doSearch(); };
+  let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { if ($('#q').value.trim().length >= 2 || !$('#q').value.trim()) doSearch(); }, 500); };
   if (S.q) doSearch();
   const drawBars = async () => {
     const w = $('#sw').value.trim() || 'القاهرة'; S.statWord = w;

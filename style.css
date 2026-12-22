@@ -252,3 +252,6 @@ a{color:var(--primary)}
 .cal-title .hj{color:var(--hijri);font-weight:800;font-size:17px}
 
 .plc{color:var(--hijri);font-weight:800}
+
+.search .input{padding-inline-end:84px}
+.search .sbtn{position:absolute;left:6px;top:6px;bottom:6px;padding:0 18px;border:0;border-radius:20px;background:var(--primary);color:var(--on-primary);font:inherit;font-weight:800;font-size:16px;cursor:pointer}
