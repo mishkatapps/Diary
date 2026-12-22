@@ -353,7 +353,7 @@ async function renderCalendar() {
   const hm = new Intl.DateTimeFormat(HIJ, { month: 'long' });
   shell(`
     <main class="main">
-      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
+      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint hj">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
       <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal">${cells.join('')}</div>
       <p class="hint">النقطة = أحداث مسجّلة في اليوم، والإطار المنقّط = موعد. اضغط على أي يوم لفتحه.</p>
@@ -510,7 +510,8 @@ function renderSettings() {
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">تنبيهات المواعيد</h2>
-        <label class="toggle">كرّر التنبيه كل ساعتين بعد حلول الموعد حتى أضغط «تم»<input type="checkbox" id="nag" ${S.settings.data?.nag === false ? '' : 'checked'}></label>
+        <label class="toggle">كرّر التنبيه حتى أختار «عُلِم» قبل الموعد، و«تم» بعده<input type="checkbox" id="nag" ${S.settings.data?.nag === false ? '' : 'checked'}></label>
+        <div class="schedule"><div>📅 <b>قبل الموعد بيوم:</b> تنبيهان (10 صباحًا و8 مساءً) حتى تختار «عُلِم»</div><div>⏰ <b>يوم الموعد:</b> كل ساعتين قبل الموعد حتى تختار «عُلِم»</div><div>🔔 <b>بعد الموعد:</b> كل ساعة حتى تختار «تم»</div><div style="color:var(--muted)">لا تنبيهات من 11 مساءً إلى 7 صباحًا.</div></div>
         <p class="hint" style="margin:0" id="pst">جارٍ التحقق…</p>
         <div class="btns"><button class="btn small" id="pon">تفعيل التنبيهات على هذا الجهاز</button><button class="btn small sec" id="ptest">تجربة التنبيه</button></div>
         <p class="hint" style="margin:0">فعّلها على كل جهاز تريد أن يصلك عليه التذكير (الهاتف والحاسب). يصل التذكير في وقته حتى والتطبيق مغلق، بالجرس أو الاهتزاز أو كتنبيه مكتوب حسب اختيارك في كل موعد. على الهاتف: ثبّت التطبيق على الشاشة الرئيسية من قائمة Chrome ← «إضافة إلى الشاشة الرئيسية».</p>
