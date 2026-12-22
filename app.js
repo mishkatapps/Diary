@@ -22,8 +22,28 @@ const fmtTime = new Intl.DateTimeFormat(L, { hour: 'numeric', minute: '2-digit' 
 const HIJ = 'ar-SA-u-ca-islamic-umalqura-nu-latn';
 const fmtHijri = new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'long', year: 'numeric' });
 const fmtHijriDM = new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'long' });
-const hParts = (d) => { const p = {}; for (const x of new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d)) p[x.type] = +x.value || x.value; return p; };
-const hijri = (d) => fmtHijri.format(d).replace(/\s*هـ$/, '') + ' هـ';
+/* التقويم الهجري: أم القرى، مع ضبط بداية الشهر يدويًا (يسري على الشهر وما بعده حتى ضبطٍ آخر) */
+const HMONTHS = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+const fmtHraw = new Intl.DateTimeFormat(HIJ, { day: 'numeric', month: 'numeric', year: 'numeric' });
+const rawH = (d) => { const p = {}; for (const x of fmtHraw.formatToParts(d)) if (x.type !== 'literal') p[x.type] = +x.value; return p; };
+let HADJ = []; // [[idx, shift]] مرتبة
+function setHijriAdj(map) { HADJ = Object.entries(map || {}).map(([k, v]) => { const [y, m] = k.split('-').map(Number); return [y * 12 + m, +v]; }).sort((a, b) => a[0] - b[0]); HCACHE.clear(); }
+const adjOf = (p) => { const i = p.year * 12 + p.month; let v = 0; for (const [k, s] of HADJ) { if (k <= i) v = s; else break; } return v; };
+const HCACHE = new Map();
+function hParts(d) {
+  const key = iso(d); if (HCACHE.has(key)) return HCACHE.get(key);
+  let res;
+  if (!HADJ.length) res = rawH(d);
+  else {
+    const cands = new Set([0]); for (const k of [-3, 0, 3]) cands.add(adjOf(rawH(addDays(d, k))));
+    let best = null;
+    for (const sh of cands) { const p = rawH(addDays(d, -sh)); if (adjOf(p) === sh) { const v = (p.year * 12 + p.month) * 40 + p.day; if (!best || v > best.v) best = { ...p, v }; } }
+    if (best) { delete best.v; res = best; } else { const p = { ...hParts(addDays(d, -1)) }; p.day += 1; res = p; }
+  }
+  HCACHE.set(key, res); return res;
+}
+const hijri = (d) => { const p = hParts(d); return `${p.day} ${HMONTHS[p.month - 1]} ${p.year} هـ`; };
+function rawStart(y, m, near) { for (let k = -70; k <= 70; k++) { const x = addDays(near, k); const p = rawH(x); if (p.year === y && p.month === m && p.day === 1) return new Date(x.getFullYear(), x.getMonth(), x.getDate()); } return near; }
 const timeLabel = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return fmtTime.format(d); };
 const WD = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
@@ -79,7 +99,7 @@ async function loadBase() {
   const lists = must(l) || [];
   S.people = lists.filter((x) => x.kind === 'person').map((x) => x.name);
   S.places = lists.filter((x) => x.kind === 'place').map((x) => x.name);
-  S.settings = must(st) || { default_place: null, data: {} };
+  S.settings = must(st) || { default_place: null, data: {} }; setHijriAdj(S.settings.data?.hijri_adj);
   S.events = must(ev) || [];
   const { data: dn } = await sb.from('diary_occ').select('event_id,occurrence_at').eq('done', true).gte('occurrence_at', new Date(Date.now() - 9 * 864e5).toISOString());
   S.doneOcc = new Set((dn || []).map((o) => o.event_id + '|' + new Date(o.occurrence_at).toISOString()));
@@ -345,15 +365,15 @@ async function renderCalendar() {
   const cells = []; for (let i = 0; i < first.getDay(); i++) cells.push('<span class="cell blank"></span>');
   for (let n = 1; n <= last.getDate(); n++) {
     const d = new Date(first.getFullYear(), first.getMonth(), n); const k = iso(d); const hp = hParts(d);
-    const hl = hp.day === 1 ? new Intl.DateTimeFormat(HIJ, { month: 'short' }).format(d) : hp.day;
+    const hl = hp.day === 1 ? HMONTHS[hp.month - 1] : hp.day;
     const dots = [...(byDay[k] || [])].some((c) => c !== 'place') ? `<span style="background:${k === todayIso() ? 'var(--on-primary)' : 'var(--primary)'}"></span>` : '';
     cells.push(`<button class="cell ${k === todayIso() ? 'today' : ''} ${evDays.has(k) ? 'event' : ''}" data-day="${k}" aria-label="${fmtFull.format(d)}"><span class="g">${n}</span><span class="h">${hl}</span><span class="dots">${dots}</span></button>`);
   }
   const h1 = hParts(first), h2 = hParts(last);
-  const hm = new Intl.DateTimeFormat(HIJ, { month: 'long' });
+  const hm = { format: (x) => HMONTHS[hParts(x).month - 1] };
   shell(`
     <main class="main">
-      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint hj">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span></div>
+      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint hj">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span><button class="linkbtn" id="hadj" style="font-size:15px;margin-top:4px">ضبط بداية الشهر الهجري</button></div>
       <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal">${cells.join('')}</div>
       <p class="hint">النقطة = أحداث مسجّلة في اليوم، والإطار المنقّط = موعد. اضغط على أي يوم لفتحه.</p>
@@ -361,6 +381,7 @@ async function renderCalendar() {
   $('#mprev').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() - 1, 1)) });
   $('#mnext').onclick = () => go('calendar', { month: iso(new Date(first.getFullYear(), first.getMonth() + 1, 1)) });
   $('#thism').onclick = () => go('calendar', { month: null });
+  $('#hadj').onclick = () => openHijriAdj(h2.month === h1.month ? h1 : h2, last);
   app().querySelectorAll('[data-day]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.day }));
 }
 
@@ -775,6 +796,35 @@ function sheet(html, bind) {
   return close;
 }
 function chipsHtml(list, sel, attr, soft = false) { return list.map(([v, n, color]) => `<button type="button" class="chip ${soft ? 'soft' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${color ? `<span class="dot sm" style="background:${sel.includes(v) ? 'var(--on-primary)' : color}"></span>` : ''}${esc(n)}</button>`).join(''); }
+
+/* ---- ضبط بداية الشهر الهجري ---- */
+function openHijriAdj(p0, near) {
+  let y = p0.year, m = p0.month;
+  const draw = () => {
+    const raw = rawStart(y, m, near); const map = S.settings.data?.hijri_adj || {}; const cur = adjOf({ year: y, month: m }); const own = `${y}-${m}` in map;
+    $('#hm').textContent = `${HMONTHS[m - 1]} ${y} هـ`;
+    $('#hopts').innerHTML = [-2, -1, 0, 1, 2].map((sh) => { const d = addDays(raw, sh); return `<button type="button" class="chip ${sh === cur ? 'on' : ''}" data-sh="${sh}" style="justify-content:space-between;width:100%;min-height:52px;font-size:17px"><span>${fmtFull.format(d)}</span><span style="opacity:.8;font-size:14px">${sh === 0 ? 'حسب أم القرى' : sh > 0 ? `متأخر ${sh === 1 ? 'يومًا' : 'يومين'}` : `مبكر ${sh === -1 ? 'يومًا' : 'يومين'}`}</span></button>`; }).join('');
+    $('#hnote').textContent = own ? 'هذا الشهر مضبوط يدويًا.' : cur ? 'الضبط الحالي موروث من شهر سابق.' : 'الشهر حسب تقويم أم القرى.';
+    document.querySelectorAll('[data-sh]').forEach((b) => b.onclick = async () => {
+      const sh = +b.dataset.sh; const nm = { ...(S.settings.data?.hijri_adj || {}) }; nm[`${y}-${m}`] = sh;
+      // تنظيف: لا داعي لحفظ قيمة مطابقة للشهر السابق
+      S.settings.data = { ...(S.settings.data || {}), hijri_adj: nm }; setHijriAdj(nm);
+      must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data }));
+      toast(`بداية ${HMONTHS[m - 1]}: ${fmtFull.format(addDays(raw, sh))} ✓`); draw(); render();
+    });
+  };
+  sheet(`<h2>ضبط بداية الشهر الهجري</h2>
+    <div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><button class="btn small sec" id="hprev" style="flex:0 0 auto">السابق</button><b id="hm" style="font-size:20px;color:var(--hijri)"></b><button class="btn small sec" id="hnext" style="flex:0 0 auto">التالي</button></div>
+    <p class="hint" style="margin:0">اختر اليوم الذي بدأ فيه الشهر (حسب رؤية الهلال في مصر مثلًا). يسري الضبط على هذا الشهر وما بعده حتى تضبط شهرًا آخر.</p>
+    <div id="hopts" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="hint" id="hnote"></div>
+    <div class="sheet-actions"><button class="btn sec" id="hclose">إغلاق</button></div>`, (close) => {
+    $('#hclose').onclick = close;
+    $('#hprev').onclick = () => { m--; if (m < 1) { m = 12; y--; } near = addDays(near, -30); draw(); };
+    $('#hnext').onclick = () => { m++; if (m > 12) { m = 1; y++; } near = addDays(near, 30); draw(); };
+    draw();
+  });
+}
 
 /* ---- الإملاء الصوتي ---- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
