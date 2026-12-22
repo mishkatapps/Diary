@@ -272,7 +272,22 @@ function shell(inner, { actions = [] } = {}) {
   app().querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab, b.dataset.tab === 'today' ? { day: todayIso() } : {}));
   const f = $('#fab'); if (f) f.onclick = () => (S.view === 'upcoming' || S.view === 'calendar' ? openEvent() : openAdd());
 }
-function go(view, opts = {}) { S.view = view; Object.assign(S, opts); render(); window.scrollTo(0, 0); }
+function go(view, opts = {}) { S.view = view; Object.assign(S, opts); render(); window.scrollTo(0, 0); if (!isHome()) ensureEntry(); }
+/* زر الرجوع في الهاتف: يغلق النافذة المفتوحة، أو يرجع من الشاشة الفرعية، أو إلى «اليوم» */
+const isHome = () => S.view === 'today' && S.day === todayIso();
+const overlayOpen = () => document.querySelector('.phview') || $('#sheet-root')?.firstElementChild;
+let skipPop = false;
+function ensureEntry() { if (!history.state?.daftar) history.pushState({ daftar: 1 }, ''); }
+function dropEntry() { if (history.state?.daftar && isHome() && !overlayOpen()) { skipPop = true; history.back(); } }
+window.addEventListener('popstate', () => {
+  if (skipPop) { skipPop = false; if (overlayOpen() || !isHome()) ensureEntry(); return; }
+  const ph = document.querySelector('.phview');
+  if (ph) { ph.remove(); if (!isHome() || overlayOpen()) ensureEntry(); return; }
+  const sr = $('#sheet-root'); if (sr?.firstElementChild) { sr.innerHTML = ''; if (!isHome()) ensureEntry(); return; }
+  if (S.view === 'log') return go('search');
+  if (S.view === 'photos') return go('settings');
+  if (!isHome()) go('today', { day: todayIso() });
+});
 async function render() {
   try {
     if (S.view === 'today') await renderToday();
@@ -790,7 +805,8 @@ function sheet(html, bind) {
   const root = $('#sheet-root');
   root.innerHTML = `<div class="overlay" id="ov"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>${html}</div></div>`;
   $('#ov').onclick = (e) => { if (e.target.id === 'ov') close(); };
-  const close = () => { root.innerHTML = ''; };
+  const close = () => { root.innerHTML = ''; dropEntry(); };
+  ensureEntry();
   bind(close, root);
   root.querySelector('input,select,textarea,button')?.focus({ preventScroll: true });
   return close;
@@ -863,7 +879,7 @@ async function compressImage(file) {
 }
 function viewPhoto(url) {
   const d = document.createElement('div'); d.className = 'phview'; d.innerHTML = `<img src="${url}" alt="صورة"><button class="btn">إغلاق</button>`;
-  d.onclick = () => d.remove(); document.body.appendChild(d);
+  d.onclick = () => { d.remove(); dropEntry(); }; ensureEntry(); document.body.appendChild(d);
 }
 async function photoQuota() {
   const { data } = await sb.from('diary_photos').select('bytes');
