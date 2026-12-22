@@ -250,3 +250,5 @@ a{color:var(--primary)}
 [data-theme=contrast]{--hijri:#9A4A00}
 [data-theme=mishkat]{--hijri:#9A7418}
 .cal-title .hj{color:var(--hijri);font-weight:800;font-size:17px}
+
+.plc{color:var(--hijri);font-weight:800}

@@ -359,7 +359,7 @@ async function renderLog() {
       <div class="hint">${Object.keys(by).length} يومًا مسجّلًا، و${rows.filter((r) => r.category !== 'place').length} حدثًا في هذا الشهر.</div>
       ${Object.keys(by).length ? Object.entries(by).map(([d, list]) => {
         const pl = list.filter((r) => r.category === 'place').map((r) => r.text); const ev = list.filter((r) => r.category !== 'place');
-        return `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${d}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(d))}${pl.length ? ` · <span style="color:var(--muted)">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map(entryRow).join('') || '<div class="hint">(المكان فقط)</div>'}</section>`;
+        return `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${d}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(d))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map(entryRow).join('')}</section>`;
       }).join('') : '<div class="empty">لا يوجد تسجيل في هذا الشهر.</div>'}
     </main>`, { actions: [['lolder', 'الأقدم'], ['lback', 'رجوع'], ['lnewer', 'الأحدث']] });
   $('#lm').onchange = () => { if ($('#lm').value) go('log', { logMonth: $('#lm').value }); };
