@@ -515,8 +515,6 @@ function renderSettings() {
         <div class="btns"><button class="btn small" id="pon">تفعيل التنبيهات على هذا الجهاز</button><button class="btn small sec" id="ptest">تجربة التنبيه</button></div>
         <p class="hint" style="margin:0">فعّلها على كل جهاز تريد أن يصلك عليه التذكير (الهاتف والحاسب). يصل التذكير في وقته حتى والتطبيق مغلق، بالجرس أو الاهتزاز أو كتنبيه مكتوب حسب اختيارك في كل موعد. على الهاتف: ثبّت التطبيق على الشاشة الرئيسية من قائمة Chrome ← «إضافة إلى الشاشة الرئيسية».</p>
       </div>
-      ${listCard('الفئات', 'cats')}
-      ${listCard('الأشخاص', 'person')}
       ${listCard('الأماكن', 'place')}
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">استيراد من Google Calendar</h2>
@@ -1084,7 +1082,7 @@ async function checkAlarms() {
 function renderLogin(msg = '') {
   app().innerHTML = `<div class="login">
     <h1>دفتر الأيام</h1>
-    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك بالفئات، ومواعيدك القادمة مع التذكير، وذكرياتك «في مثل هذا اليوم».</p>
+    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك وأماكنك وصورك، ومواعيدك القادمة مع التذكير، وذكرياتك «في مثل هذا اليوم».</p>
     ${msg ? `<div class="banner"><div class="lines">${msg}</div></div>` : ''}
     <button class="gbtn" id="g">${ICON.google} الدخول بحساب Google</button>
     ${MISHKAT}</div>`;
