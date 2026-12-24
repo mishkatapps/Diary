@@ -1079,13 +1079,69 @@ async function openEntry(e = {}) {
   });
 }
 
+/* اختيار التاريخ والوقت بأزرار كبيرة داخل الصفحة، بدل نافذة الهاتف اللي كانت بتطلع مقصوصة وأزرارها مش باينة.
+   القيم بتتحفظ في #ed (YYYY-MM-DD) و#eh (HH:MM) زي الأول. */
+const DTI = {
+  prev: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>',
+  down: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+function dtpHtml(d) {
+  return `<div class="dtp">
+    <span class="lbl">${DTI.cal} التاريخ</span>
+    <div class="dtp-row"><button type="button" class="dtp-ib" data-step="day:-1" aria-label="اليوم السابق">${DTI.prev}</button><b class="dtp-date" id="edl" aria-live="polite"></b><button type="button" class="dtp-ib" data-step="day:1" aria-label="اليوم التالي">${DTI.next}</button></div>
+    <div class="chips dtp-quick"><button type="button" class="chip" data-jump="0">اليوم</button><button type="button" class="chip" data-jump="1">غدًا</button><button type="button" class="chip" data-step="day:7">+ أسبوع</button><button type="button" class="chip" data-step="month:1">+ شهر</button><button type="button" class="chip" data-step="month:-1">− شهر</button></div>
+    <div id="etw" class="dtp-timewrap">
+      <span class="lbl">${DTI.clock} الوقت</span>
+      <div class="dtp-time" dir="ltr">
+        <div class="dtp-col"><button type="button" class="dtp-ib" data-step="hour:1" aria-label="ساعة أكثر">${DTI.up}</button><b id="ehh" class="dtp-num"></b><button type="button" class="dtp-ib" data-step="hour:-1" aria-label="ساعة أقل">${DTI.down}</button></div>
+        <b class="dtp-colon">:</b>
+        <div class="dtp-col"><button type="button" class="dtp-ib" data-step="min:1" aria-label="دقيقة أكثر">${DTI.up}</button><b id="emm" class="dtp-num"></b><button type="button" class="dtp-ib" data-step="min:-1" aria-label="دقيقة أقل">${DTI.down}</button></div>
+        <div class="dtp-ampm" dir="rtl"><button type="button" class="chip" data-ampm="am">صباحًا</button><button type="button" class="chip" data-ampm="pm">مساءً</button></div>
+      </div>
+      <div class="chips dtp-quick"><button type="button" class="chip" data-step="min:-5">− 5 د</button><button type="button" class="chip" data-step="min:5">+ 5 د</button><button type="button" class="chip" data-step="min:15">+ ربع ساعة</button><button type="button" class="chip" data-now="1">بعد 5 دقائق من الآن</button></div>
+    </div>
+    <input type="hidden" id="ed" value="${iso(d)}"><input type="hidden" id="eh" value="${pad(d.getHours())}:${pad(d.getMinutes())}">
+  </div>`;
+}
+function bindDtp(d0, onChange) {
+  const d = new Date(d0); d.setSeconds(0, 0);
+  const show = () => {
+    $('#ed').value = iso(d); $('#eh').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    $('#edl').textContent = fmtFull.format(d);
+    const h = d.getHours() % 12 || 12; $('#ehh').textContent = pad(h); $('#emm').textContent = pad(d.getMinutes());
+    document.querySelectorAll('[data-ampm]').forEach((b) => b.classList.toggle('on', (b.dataset.ampm === 'pm') === (d.getHours() >= 12)));
+    onChange();
+  };
+  const step = (what) => {
+    const [k, n] = what.split(':'); const v = +n;
+    if (k === 'day') d.setDate(d.getDate() + v);
+    else if (k === 'month') { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + v); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    else if (k === 'hour') d.setHours((d.getHours() + v + 24) % 24); // يلف على نفس اليوم
+    else if (k === 'min') { const m = d.getHours() * 60 + d.getMinutes() + v; const w = ((m % 1440) + 1440) % 1440; d.setHours(Math.floor(w / 60), w % 60); }
+    show();
+  };
+  // الضغط المستمر على السهم بيكرر الخطوة ويسرّع
+  document.querySelectorAll('.dtp [data-step]').forEach((b) => {
+    let t = null; const stop = () => { clearTimeout(t); t = null; };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); step(b.dataset.step); let delay = 450; const rep = () => { step(b.dataset.step); delay = Math.max(60, delay * 0.8); t = setTimeout(rep, delay); }; t = setTimeout(rep, delay); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(b.dataset.step); } });
+  });
+  document.querySelectorAll('.dtp [data-jump]').forEach((b) => b.onclick = () => { const t = addDays(new Date(), +b.dataset.jump); d.setFullYear(t.getFullYear(), t.getMonth(), t.getDate()); show(); });
+  document.querySelectorAll('.dtp [data-ampm]').forEach((b) => b.onclick = () => { const pm = b.dataset.ampm === 'pm'; const h = d.getHours(); if (pm && h < 12) d.setHours(h + 12); if (!pm && h >= 12) d.setHours(h - 12); show(); });
+  $('.dtp [data-now]').onclick = () => { const t = new Date(Date.now() + 5 * 60000); t.setSeconds(0, 0); d.setTime(+t); show(); };
+  show();
+}
 function openEvent(ev = null, preset = {}) {
   const isNew = !ev; const base = ev ? new Date(ev.starts_at) : (() => { const d = fromIso(preset.day || (S.view === 'calendar' ? todayIso() : S.day)); d.setHours(10, 0, 0, 0); if (d < new Date()) { const t = addDays(new Date(), 1); t.setHours(10, 0, 0, 0); return t; } return d; })();
   let sel = ev?.category || preset.category || 'note'; let rem = [...(ev?.remind_minutes || [1440])]; let rep = ev?.repeat || 'none'; let allDay = !!ev?.all_day; let modes = [...(ev?.alert_modes || ['sound', 'vibrate', 'text'])];
   sheet(`<h2>${isNew ? 'موعد جديد' : 'تعديل الموعد'}</h2>
     <div class="field"><label for="et">العنوان</label><div class="withmic"><input class="input" id="et" value="${esc(ev?.title || preset.title || '')}" placeholder="مثال: كشف أسنان — عين شمس التخصصي">${micBtn('et')}</div></div>
-    <div class="row2"><div class="field"><label for="ed">التاريخ</label><input class="input" id="ed" type="date" value="${iso(base)}"></div>
-      <div class="field"><label for="eh">الوقت</label><input class="input" id="eh" type="time" value="${pad(base.getHours())}:${pad(base.getMinutes())}"></div></div>
+    ${dtpHtml(base)}
     <div class="hint" id="ehj"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="ead" ${allDay ? 'checked' : ''} style="width:20px;height:20px"> طوال اليوم (بدون وقت)</label>
     <div class="field"><span class="lbl">التذكير</span><div class="schedule"><div>📅 <b>قبلها بيوم:</b> تنبيهان (10 صباحًا و8 مساءً) حتى تختار «${KNOW}»</div><div>⏰ <b>يوم الموعد:</b> كل ساعتين قبل الموعد حتى تختار «${KNOW}»</div><div>🔔 <b>بعد الموعد:</b> كل ساعة حتى تختار «تم»</div></div></div>
@@ -1096,13 +1152,13 @@ function openEvent(ev = null, preset = {}) {
     <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ الموعد</button><button class="btn sec" id="cancel">إلغاء</button></div>
     ${isNew ? '' : `<div class="btns"><a class="btn small sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="${gcalLink(ev)}">أضف إلى تقويم Google</a><button class="btn small warn" id="del">حذف</button></div>`}</div>`, (close) => {
     const hj = () => { const v = $('#ed').value; if (v) $('#ehj').textContent = 'الموافق: ' + fmtFull.format(fromIso(v)) + ' — ' + hijri(fromIso(v)); };
-    $('#ed').oninput = hj; hj(); bindMics();
+    bindDtp(base, hj); bindMics();
     const draw = () => {
       $('#rp').innerHTML = chipsHtml(REPEAT, [rep], 'rp');
       $('#rn').style.display = rep === 'every_n_days' || rep === 'monthly' ? '' : 'none'; $('#rn').placeholder = rep === 'monthly' ? 'كل كم شهر؟ (1 = كل شهر)' : 'كل كم يوم؟';
       $('#am').innerHTML = chipsHtml(ALERTS, modes, 'amd');
       document.querySelectorAll('[data-amd]').forEach((b) => b.onclick = () => { const m = b.dataset.amd; modes = modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]; if (!modes.length) modes = ['text']; draw(); });
-      $('#eh').disabled = $('#ead').checked;
+      $('#eh').disabled = $('#ead').checked; $('#etw').hidden = $('#ead').checked;
       document.querySelectorAll('[data-rp]').forEach((b) => b.onclick = () => { rep = b.dataset.rp; draw(); });
     };
     $('#ead').onchange = draw; draw();
