@@ -1,5 +1,5 @@
 // دفتر الأيام — service worker: يحفظ واجهة التطبيق لتفتح بسرعة وبدون إنترنت
-const CACHE = 'daftar-v27';
+const CACHE = 'daftar-v28';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mishkat-logo.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -13,11 +13,16 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((n) => { const c = n.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return n; })));
   }
 });
+// المتصفح أحيانًا يجدّد الاشتراك: نعمل اشتراك جديد، والتطبيق يرفعه للخادم أول ما يتفتح
+self.addEventListener('pushsubscriptionchange', (e) => {
+  const opts = e.oldSubscription?.options || { userVisibleOnly: true, applicationServerKey: 'BNWo_uxKqEqlYewL3lNt-YccoqFX7U8LXdGgOufKAfrWULd6YhJkX6wXtOc7iPa4j251loR5HGkGdrFcI-nxteA' };
+  e.waitUntil(self.registration.pushManager.subscribe(opts).catch(() => {}));
+});
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch (x) { d = { title: 'دفتر الأيام', body: e.data ? e.data.text() : '' }; }
   const modes = d.modes || ['sound', 'vibrate', 'text'];
   const opts = { body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag, dir: 'rtl', lang: 'ar', renotify: true,
-    requireInteraction: modes.includes('text') || !!d.ack, silent: !modes.includes('sound'), data: { url: './', ack: d.ack, know: d.know } };
+    requireInteraction: true, silent: !modes.includes('sound'), timestamp: Date.now(), data: { url: './', ack: d.ack, know: d.know } };
   if (d.ack) opts.actions = d.know ? [{ action: 'known', title: 'عُلِم' }, { action: 'later', title: 'لاحقًا' }] : [{ action: 'done', title: 'تم ✓' }, { action: 'later', title: 'لاحقًا' }];
   if (modes.includes('vibrate')) opts.vibrate = [400, 200, 400, 200, 600];
   e.waitUntil(self.registration.showNotification(d.title || 'تذكير', opts));

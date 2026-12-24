@@ -232,18 +232,36 @@ function localAlert(modes) {
 }
 const VAPID_PUBLIC = 'BNWo_uxKqEqlYewL3lNt-YccoqFX7U8LXdGgOufKAfrWULd6YhJkX6wXtOc7iPa4j251loR5HGkGdrFcI-nxteA';
 const b64u = (s) => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+/* التنبيهات والتطبيق مغلق تصل من الخادم، فلازم يكون اشتراك هذا الجهاز محفوظًا عنده.
+   «مفعّلة» = الجهاز مشترك والخادم عنده الاشتراك؛ غير كده التطبيق ينبّه بنفسه وهو مفتوح. */
+let pushCache = { st: null, t: 0 };
 async function pushStatus() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+  if (pushCache.st && Date.now() - pushCache.t < 5 * 60000) return pushCache.st;
   const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
-  return sub ? 'on' : 'off';
+  let st = 'off';
+  if (sub) { const { data, error } = await sb.from('diary_push_subs').select('id').eq('endpoint', sub.endpoint).maybeSingle(); st = error ? 'on' : data ? 'on' : 'off'; }
+  pushCache = { st, t: Date.now() }; return st;
+}
+async function savePushSub(sub) {
+  const j = sub.toJSON();
+  must(await sb.from('diary_push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, device: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }));
+  pushCache = { st: 'on', t: Date.now() };
+}
+/* عند كل فتح: لو الإشعارات مسموحة، نتأكد إن الجهاز مشترك وإن الخادم عنده الاشتراك (يرجّعه لو اتمسح أو اتغيّر) */
+async function syncPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+  pushCache = { st: null, t: 0 };
+  if ((await pushStatus()) !== 'on') await savePushSub(sub);
 }
 async function enablePush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast('هذا المتصفح لا يدعم التنبيهات. جرّب Chrome على الهاتف.'); return false; }
   const perm = await Notification.requestPermission(); if (perm !== 'granted') { toast('لم يُسمح بالإشعارات'); return false; }
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
-  const j = sub.toJSON();
-  must(await sb.from('diary_push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, device: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }));
+  await savePushSub(sub);
   return true;
 }
 async function testPush() {
@@ -1214,7 +1232,8 @@ async function realBoot() {
     if (tok) gcalImport(tok); else toast('لم يصل إذن Google. حاول مرة أخرى.');
   } else render();
   checkAlarms().catch(() => {}); setInterval(() => { checkAlarms().catch(() => {}); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms().catch(() => {}); } });
+  syncPush().catch((e) => console.warn('push sync', e));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms().catch(() => {}); syncPush().catch(() => {}); } });
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && !S.user) boot().catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
