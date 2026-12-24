@@ -262,3 +262,20 @@ a{color:var(--primary)}
 
 .search .input{padding-inline-end:84px}
 .search .sbtn{position:absolute;left:6px;top:6px;bottom:6px;padding:0 18px;border:0;border-radius:20px;background:var(--primary);color:var(--on-primary);font:inherit;font-weight:800;font-size:16px;cursor:pointer}
+
+/* اختيار التاريخ والوقت داخل الصفحة */
+.dtp{display:flex;flex-direction:column;gap:10px}
+.dtp .lbl{display:inline-flex;align-items:center;gap:6px}
+.dtp-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line2);border-radius:14px;padding:6px}
+.dtp-date{flex:1;text-align:center;font-size:17px;color:var(--ink)}
+.dtp-ib{width:48px;height:48px;border-radius:12px;border:0;background:var(--soft);color:var(--primary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.dtp-ib:active{background:var(--soft-on)}
+.dtp-quick .chip{min-height:40px;padding:0 12px;font-size:15px}
+.dtp-timewrap{display:flex;flex-direction:column;gap:10px}
+.dtp-timewrap[hidden]{display:none}
+.dtp-time{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--card);border:1.5px solid var(--line2);border-radius:14px;padding:8px}
+.dtp-col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dtp-num{font-size:34px;font-weight:800;min-width:2.2ch;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
+.dtp-colon{font-size:30px;font-weight:800;color:var(--ink)}
+.dtp-ampm{display:flex;flex-direction:column;gap:6px;margin-inline-start:6px}
+.dtp-ampm .chip{min-height:40px;padding:0 12px;font-size:15px;justify-content:center}
