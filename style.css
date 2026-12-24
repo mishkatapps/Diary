@@ -144,6 +144,13 @@ a{color:var(--primary)}
 .search svg{position:absolute;right:14px;top:15px}
 .memory{background:var(--hero);color:var(--hero-ink);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .memory .m{display:flex;gap:10px;font-size:16px}
+.memory summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:28px}
+.memory summary::-webkit-details-marker{display:none}
+.memory summary .chev{font-size:18px;transition:transform .2s}
+.memory[open] summary .chev{transform:rotate(180deg)}
+.memory:not([open]){gap:0}
+.memory[open] summary{margin-bottom:6px}
+.memory .memn{font-weight:600;opacity:.8;font-size:.85em}
 .memory .m span:first-child{min-width:44px;font-weight:700;opacity:.85}
 .bars{display:flex;flex-direction:column;gap:9px}
 .barrow{display:flex;align-items:center;gap:8px;font-size:14px}
