@@ -258,13 +258,13 @@ const NAVI = {
   today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><circle cx="12" cy="15" r="1.8" fill="currentColor"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h2M12 14h2M16 14h0M8 18h2M12 18h2"/></svg>',
   upcoming: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>',
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>',
 };
 /* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
-const navOf = (v) => v === 'log' ? 'search' : v === 'photos' ? 'settings' : v;
+const navOf = (v) => v === 'photos' ? 'settings' : v;
 function shell(inner, { actions = [] } = {}) {
-  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'البحث'], ['settings', 'الإعدادات']];
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
   app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `${inner}
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
@@ -284,7 +284,6 @@ window.addEventListener('popstate', () => {
   const ph = document.querySelector('.phview');
   if (ph) { ph.remove(); if (!isHome() || overlayOpen()) ensureEntry(); return; }
   const sr = $('#sheet-root'); if (sr?.firstElementChild) { sr.innerHTML = ''; if (!isHome()) ensureEntry(); return; }
-  if (S.view === 'log') return go('search');
   if (S.view === 'photos') return go('settings');
   if (!isHome()) go('today', { day: todayIso() });
 });
@@ -295,7 +294,6 @@ async function render() {
     else if (S.view === 'upcoming') renderUpcoming();
     else if (S.view === 'search') await renderSearch();
     else if (S.view === 'settings') renderSettings();
-    else if (S.view === 'log') await renderLog();
     else if (S.view === 'photos') await renderPhotos();
   } catch (e) { toast('تعذر التحميل: ' + e.message); }
 }
@@ -341,33 +339,6 @@ function entryRow(e) {
   const extra = [e.at_time ? timeLabel(e.at_time) : '', e.amount != null ? `${+e.amount} جنيه` : ''].filter(Boolean).join('، ');
   const ph = S.photoCount?.[e.id] ? ` <span class="x2" aria-label="${S.photoCount[e.id]} صور">📷${S.photoCount[e.id] > 1 ? S.photoCount[e.id] : ''}</span>` : '';
   return `<button class="entry one" data-entry="${e.id}" aria-label="${esc(e.text)}"><span class="bar"></span><span class="t">${esc(e.text)}${extra ? ` <span class="x2">(${esc(extra)})</span>` : ''}${ph}</span></button>`;
-}
-
-/* ---- السجل الكامل: شهرًا بشهر ---- */
-async function renderLog() {
-  const ym = S.logMonth || todayIso().slice(0, 7); const [y, mo] = ym.split('-').map(Number);
-  const first = `${ym}-01`, last = iso(new Date(y, mo, 0));
-  const rows = must(await sb.from('diary_entries').select('*').gte('day', first).lte('day', last).order('day', { ascending: false }).order('ord').limit(2000)) || [];
-  await loadPhotoCounts(rows.map((r) => r.id));
-  const by = {}; for (const r of rows) (by[r.day] ||= []).push(r);
-  const shift = (n) => { const d = new Date(y, mo - 1 + n, 1); return iso(d).slice(0, 7); };
-  const title = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }).format(new Date(y, mo - 1, 1));
-  shell(`
-    <div class="page-head"><h1>السجل — ${title}</h1></div>
-    <main class="main">
-      <div style="display:flex;gap:8px;align-items:center"><label for="lm" style="font-weight:700">انتقل إلى شهر:</label><input class="input" id="lm" type="month" value="${ym}" min="2013-06" max="${todayIso().slice(0, 7)}" style="flex:1;height:44px"></div>
-      <div class="hint">${Object.keys(by).length} يومًا مسجّلًا، و${rows.filter((r) => r.category !== 'place').length} حدثًا في هذا الشهر.</div>
-      ${Object.keys(by).length ? Object.entries(by).map(([d, list]) => {
-        const pl = list.filter((r) => r.category === 'place').map((r) => r.text); const ev = list.filter((r) => r.category !== 'place');
-        return `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${d}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(d))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map(entryRow).join('')}</section>`;
-      }).join('') : '<div class="empty">لا يوجد تسجيل في هذا الشهر.</div>'}
-    </main>`, { actions: [['lolder', 'الأقدم'], ['lback', 'رجوع'], ['lnewer', 'الأحدث']] });
-  $('#lm').onchange = () => { if ($('#lm').value) go('log', { logMonth: $('#lm').value }); };
-  $('#lolder').onclick = () => go('log', { logMonth: shift(-1) });
-  const nw = $('#lnewer'); if (ym >= todayIso().slice(0, 7)) nw.disabled = true; else nw.onclick = () => go('log', { logMonth: shift(1) });
-  $('#lback').onclick = () => go('search');
-  app().querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
-  app().querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rows.find((e) => e.id === b.dataset.entry)));
 }
 
 /* ---- Calendar ---- */
@@ -476,61 +447,115 @@ async function markDone(ev, log) {
   ev.done = true; toast(log ? 'سُجِّل في يومياتك' : 'تم الإخفاء'); render();
 }
 
-/* ---- Search & insights ---- */
+/* ---- السجلات: كل الأيام من الأحدث إلى الأقدم، مع البحث و«في مثل هذا اليوم» ---- */
+const REC_PAGE = 400;
 async function renderSearch() {
   const md = S.day.slice(5); const d = fromIso(S.day);
   const [mem, stats] = await Promise.all([sb.rpc('diary_on_this_day', { md }), sb.rpc('diary_stats')]);
   const memories = (must(mem) || []).filter((e) => e.day !== S.day);
   const st = must(stats) || [];
-  const totalDays = must(await sb.from('diary_entries').select('day', { count: 'exact', head: true })) ;
   const byYear = {}; for (const r of memories) (byYear[r.day.slice(0, 4)] ||= []).push(r.text);
   let entries = 0; for (const r of st) if (r.category !== 'place') entries += +r.entries;
   const fd = must(await sb.from('diary_entries').select('day').order('day').limit(1))?.[0]?.day; const years = fd ? (new Date().getFullYear() - +fd.slice(0, 4) + 1) : 0;
   const word = S.statWord || 'القاهرة';
+  const from = S.recFrom || ''; // شهر البداية لو اختار المستخدم «انتقل إلى شهر»
   shell(`
-    <div class="page-head"><h1>البحث والسجل</h1></div>
+    <div class="page-head"><h1>السجلات</h1></div>
     <main class="main">
-      <button class="btn" id="openlog" style="width:100%">📖 استعراض السجل كله (شهرًا بشهر)</button>
-      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل يومياتك…" aria-label="ابحث في يومياتك" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form>
+      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في السجلات…" aria-label="ابحث في السجلات" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form>
       <div id="results"></div>
-      <div class="memory"><h2 class="section-title" style="color:var(--hero-ink)">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
-        ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
-      </div>
-      <div class="card" style="display:flex;flex-direction:column;gap:10px">
-        <div style="display:flex;gap:8px;align-items:center"><h2 class="section-title" style="flex:1">عدد الأيام التي ذُكرت فيها:</h2><input class="input" id="sw" value="${esc(word)}" style="width:130px;height:40px" aria-label="الكلمة"></div>
-        <div class="bars" id="bars"><div class="hint">جارٍ الحساب…</div></div>
-      </div>
-      <div class="stat3">
-        <div class="stat"><b style="color:var(--primary)">${entries}</b><span>حدثًا مسجّلًا</span></div>
-        <div class="stat"><b style="color:var(--primary)">${S.events.length}</b><span>موعدًا</span></div>
-        <div class="stat"><b style="color:var(--primary)">${years}</b><span>سنة من اليوميات</span></div>
+      <div id="recwrap" style="display:flex;flex-direction:column;gap:14px">
+        <div class="memory"><h2 class="section-title" style="color:var(--hero-ink)">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
+          ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
+        </div>
+        <details class="card" id="statsbox" ${S.statsOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">📊 إحصائيات</summary>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+            <div class="stat3">
+              <div class="stat"><b style="color:var(--primary)">${entries}</b><span>حدثًا مسجّلًا</span></div>
+              <div class="stat"><b style="color:var(--primary)">${S.events.length}</b><span>موعدًا</span></div>
+              <div class="stat"><b style="color:var(--primary)">${years}</b><span>سنة من اليوميات</span></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center"><h3 class="section-title" style="flex:1">عدد الأيام التي ذُكرت فيها:</h3><input class="input" id="sw" value="${esc(word)}" style="width:130px;height:40px" aria-label="الكلمة"></div>
+            <div class="bars" id="bars"><div class="hint">جارٍ الحساب…</div></div>
+          </div>
+        </details>
+        <div style="display:flex;gap:8px;align-items:center"><label for="lm" style="font-weight:700">انتقل إلى شهر:</label><input class="input" id="lm" type="month" value="${from}" min="2013-06" max="${todayIso().slice(0, 7)}" style="flex:1;height:44px">${from ? '<button class="btn small sec" id="lmnew">الأحدث</button>' : ''}</div>
+        <div id="records" style="display:flex;flex-direction:column;gap:14px"><div class="hint">جارٍ تحميل السجلات…</div></div>
+        <button class="btn sec" id="recmore" style="width:100%" hidden>عرض الأقدم</button>
       </div>
     </main>`);
-  $('#openlog').onclick = () => go('log', { logMonth: S.day.slice(0, 7) });
+
+  /* السجلات: تُحمَّل على دفعات، والدفعة التالية تُحمَّل تلقائيًا عند الوصول لآخر القائمة */
+  const rec = { rows: [], done: false, loading: false };
+  const box = $('#records'), more = $('#recmore');
+  const upto = from ? iso(new Date(+from.slice(0, 4), +from.slice(5, 7), 0)) : null;
+  const drawRecords = () => {
+    if (!rec.rows.length) { box.innerHTML = '<div class="empty">لا يوجد تسجيل بعد.</div>'; return; }
+    const by = {}; for (const r of rec.rows) (by[r.day] ||= []).push(r);
+    let html = '', month = '';
+    for (const [day, list] of Object.entries(by)) {
+      if (day.slice(0, 7) !== month) { month = day.slice(0, 7); html += `<h2 class="section-title" style="margin-top:6px">${fmtMonthYear.format(fromIso(month + '-01'))}</h2>`; }
+      const pl = list.filter((r) => r.category === 'place').map((r) => r.text); const ev = list.filter((r) => r.category !== 'place');
+      html += `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(day))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map(entryRow).join('')}</section>`;
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
+    box.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rec.rows.find((e) => e.id === b.dataset.entry)));
+  };
+  const loadMore = async () => {
+    if (rec.loading || rec.done) return; rec.loading = true; more.disabled = true;
+    try {
+      let qy = sb.from('diary_entries').select('*').order('day', { ascending: false }).order('ord').order('id').range(rec.rows.length, rec.rows.length + REC_PAGE - 1);
+      if (upto) qy = qy.lte('day', upto);
+      const rows = must(await qy) || [];
+      if (!document.body.contains(box)) return; // المستخدم انتقل لشاشة أخرى
+      await loadPhotoCounts(rows.map((r) => r.id));
+      rec.rows.push(...rows); if (rows.length < REC_PAGE) rec.done = true;
+      drawRecords();
+    } catch (e) { toast('تعذر تحميل السجلات: ' + e.message); }
+    finally { rec.loading = false; more.disabled = false; more.hidden = rec.done; }
+  };
+  more.onclick = loadMore;
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => { if (!document.body.contains(more)) return io.disconnect(); if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: '600px' });
+    io.observe(more);
+  }
+  loadMore();
+  $('#lm').onchange = () => { if ($('#lm').value) go('search', { recFrom: $('#lm').value }); };
+  const ln = $('#lmnew'); if (ln) ln.onclick = () => go('search', { recFrom: '' });
+
+  /* البحث: يُظهر النتائج مكان السجلات، ومسح الكلمة يرجّع السجلات */
   const doSearch = async () => {
-    const q = $('#q').value.trim(); S.q = q; const tok = (doSearch.t = (doSearch.t || 0) + 1); const box = $('#results');
-    if (!q) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="hint">جارٍ البحث…</div>';
+    const q = $('#q').value.trim(); S.q = q; const tok = (doSearch.t = (doSearch.t || 0) + 1); const res = $('#results');
+    $('#recwrap').hidden = !!q;
+    if (!q) { res.innerHTML = ''; return; }
+    res.innerHTML = '<div class="hint">جارٍ البحث…</div>';
     const qq = nh(q).replace(/[%,()"\\*]/g, ' ').trim();
     const rows = must(await sb.from('diary_entries').select('*').or(`text.ilike."%${qq}%",note.ilike."%${qq}%"`).order('day', { ascending: false }).limit(300)) || [];
     if (tok !== doSearch.t) return;
     await loadPhotoCounts(rows.map((r) => r.id));
-    let html = `<div class="hint">${rows.length >= 300 ? 'أكثر من 300' : rows.length} نتيجة في اليوميات</div>`;
+    let html = `<div class="hint">${rows.length >= 300 ? 'أكثر من 300' : rows.length} نتيجة في السجلات</div>`;
     let last = ''; for (const r of rows) { if (r.day !== last) { last = r.day; html += `<button class="result-day" data-goday="${r.day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(r.day))}</button>`; } html += entryRow(r); }
-    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px">${html}</div>`;
-    box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
-    box.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rows.find((e) => e.id === b.dataset.entry)));
+    res.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px">${html}</div>`;
+    res.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
+    res.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rows.find((e) => e.id === b.dataset.entry)));
   };
   $('#sf').onsubmit = (e) => { e.preventDefault(); $('#q').blur(); doSearch(); };
   let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { if ($('#q').value.trim().length >= 2 || !$('#q').value.trim()) doSearch(); }, 500); };
   if (S.q) doSearch();
+
+  let drawn = false;
   const drawBars = async () => {
     const w = $('#sw').value.trim() || 'القاهرة'; S.statWord = w;
     const rows = (must(await sb.rpc('diary_word_days', { word: w })) || []).slice(-10);
     const mx = Math.max(1, ...rows.map((r) => +r.days));
     $('#bars').innerHTML = rows.length ? rows.map((r) => `<div class="barrow"><span class="y">${r.yr}</span><span class="track"><span class="fill" style="display:block;width:${Math.round(r.days / mx * 100)}%;background:#2F6FB0"></span></span><span class="v">${r.days}</span></div>`).join('') : '<div class="hint">لا توجد أيام بهذه الكلمة.</div>';
   };
-  $('#sw').onchange = drawBars; drawBars();
+  $('#sw').onchange = drawBars;
+  // الإحصائيات مطوية، وتُحسب فقط لما المستخدم يفتحها
+  const sbx = $('#statsbox');
+  const openStats = () => { S.statsOpen = sbx.open; if (sbx.open && !drawn) { drawn = true; drawBars(); } };
+  sbx.addEventListener('toggle', openStats); openStats();
 }
 
 /* ---- Settings ---- */
