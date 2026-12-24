@@ -465,9 +465,9 @@ async function renderSearch() {
       <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في السجلات…" aria-label="ابحث في السجلات" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form>
       <div id="results"></div>
       <div id="recwrap" style="display:flex;flex-direction:column;gap:14px">
-        <div class="memory"><h2 class="section-title" style="color:var(--hero-ink)">في مثل هذا اليوم · ${fmtDayMonth.format(d)}</h2>
+        <details class="memory" id="membox" ${S.memOpen ? 'open' : ''}><summary><h2 class="section-title" style="color:var(--hero-ink);flex:1">في مثل هذا اليوم · ${fmtDayMonth.format(d)}${Object.keys(byYear).length ? ` <span class="memn">(${Object.keys(byYear).length} ${Object.keys(byYear).length === 1 ? 'سنة' : Object.keys(byYear).length === 2 ? 'سنتين' : Object.keys(byYear).length <= 10 ? 'سنوات' : 'سنة'})</span>` : ''}</h2><span class="chev" aria-hidden="true">▾</span></summary>
           ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
-        </div>
+        </details>
         <details class="card" id="statsbox" ${S.statsOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">📊 إحصائيات</summary>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
             <div class="stat3">
@@ -553,6 +553,8 @@ async function renderSearch() {
   };
   $('#sw').onchange = drawBars;
   // الإحصائيات مطوية، وتُحسب فقط لما المستخدم يفتحها
+  // «في مثل هذا اليوم» سطر واحد مطوي، ويفتح لما المستخدم يدوس عليه
+  const mb = $('#membox'); mb.addEventListener('toggle', () => { S.memOpen = mb.open; });
   const sbx = $('#statsbox');
   const openStats = () => { S.statsOpen = sbx.open; if (sbx.open && !drawn) { drawn = true; drawBars(); } };
   sbx.addEventListener('toggle', openStats); openStats();
