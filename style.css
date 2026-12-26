@@ -425,3 +425,14 @@ html,body{line-height:1.4}
 .dr1 .t,.dr1 .plc{line-height:1.8}.viewpick .combo:not(.open) .cbtn{padding-block:3px}.viewpick .cbtn b,.tg{line-height:1.55}
 .cal-title h1{font-weight:800}
 .input::placeholder{line-height:1.9;overflow:visible}
+
+/* احتياجاتي: قائمة واحدة لكل الفئات */
+.menubtn{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;border:0;border-radius:12px;background:var(--primary);color:var(--on-primary);padding:0 13px;cursor:pointer;text-align:right}
+.menubtn b{flex:1;min-width:0;font-size:calc(15.5px*var(--fs));font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6}
+.menubtn .q{font-size:calc(14px*var(--fs));font-weight:800;background:var(--on-primary);color:var(--primary);border-radius:9px;padding:0 8px;line-height:1.6}
+.menubtn .chev{font-size:18px}.menubtn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.lpanel{background:var(--card);border:2px solid var(--primary);border-radius:12px;overflow:hidden}
+.lpt{font-size:calc(13px*var(--fs));font-weight:800;color:var(--muted);background:var(--soft);padding:4px 13px}
+.lpanel button{display:flex;align-items:center;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font-size:calc(16px*var(--fs));font-weight:700;text-align:right;padding:2px 13px;cursor:pointer}
+.lpanel button:last-child{border-bottom:0}.lpanel button span{margin-inline-start:auto;color:var(--muted);font-weight:700}
+.lpanel button.on{background:var(--soft-on);color:var(--soft-on-ink);font-weight:800}.lpanel button.on::before{content:'✓';margin-inline-end:8px}
