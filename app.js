@@ -734,11 +734,14 @@ const canForget = (k) => (v) => savedOpts(k).includes(v) && !S.items.some((x) =>
 const itemErr = (e) => /at_name/.test(e.message) ? '«عندما أكون عند» تحتاج تشغيل ملف diary-needs-setup.sql في Supabase أولًا' : 'تعذر الحفظ: ' + e.message;
 const isAny = (x) => !x.place && !x.at_name && !x.before_date;
 const VIEWS = [['any', 'في أي وقت'], ['all', 'الكل'], ['in', 'عندما أكون في'], ['at', 'عندما أكون عند'], ['before', 'قبل موعد محدد']];
+const VTEST = { any: isAny, all: () => true, in: (x) => !!x.place, at: (x) => !!x.at_name, before: (x) => !!x.before_date };
+/* فئات القائمة: اختيار واحد في كل مرة [النوع، العرض، الاسم] */
+const MENU = [['all', 'all', 'الكل'], ['buy', 'all', 'مطلوب شراء'], ['todo', 'all', 'يلزم عمل'], ...VIEWS.filter((v) => v[0] !== 'all').map(([v, n]) => ['all', v, n])];
 async function renderLists() {
+  if (S.listView !== 'all') S.listKind = 'all';
   const all = S.items; const k = S.listKind; const pool = all.filter((x) => k === 'all' || x.kind === k); const open = pool.filter((x) => !x.done);
   await loadPhotoCounts(all.map((x) => x.id), 'item_id');
-  const cnt = (kk) => openItems().filter((x) => kk === 'all' || x.kind === kk).length;
-  // العرض: الكل، أو بحسب المكان، أو من/ما أكون عنده، أو الموعد — ثم قيمة بعينها
+    // العرض: الكل، أو بحسب المكان، أو من/ما أكون عنده، أو الموعد — ثم قيمة بعينها
   const V = S.listView; const has = { any: isAny, all: () => true, in: (x) => !!x.place, at: (x) => !!x.at_name, before: (x) => !!x.before_date }[V];
   const val = { any: (x) => x.purpose, all: (x) => x.purpose, in: (x) => x.place, at: (x) => x.at_name, before: beforeText }[V];
   const star = V === 'in' ? isHere : V === 'before' ? isNear : () => false;
@@ -756,14 +759,13 @@ async function renderLists() {
   const preset = () => ({ kind: kindNew, ...(fixed && (V === 'all' || V === 'any') ? { purpose: sel } : fixed && V === 'in' ? { place: sel } : fixed && V === 'at' ? { at_name: sel } : oc ? { before_kind: oc[0], before_date: nextHijri(oc[2], oc[3]) } : {}) });
   const addTo = fixed && (V === 'all' || V === 'any') ? sel : fixed && V === 'in' ? 'عندما أكون في ' + sel : fixed && V === 'at' ? 'عندما أكون عند ' + sel : oc ? sel : '';
   shell(`
-    <div class="page-head tight"><h1>احتياجاتي</h1><button type="button" class="menubtn" id="lmenu" aria-expanded="false" aria-controls="lpanel"><b>${V === 'all' ? { all: 'الكل', buy: 'مطلوب شراء', todo: 'يلزم عمل' }[k] : { all: '', buy: 'شراء · ', todo: 'عمل · ' }[k] + VIEWS.find((v) => v[0] === V)[1]}</b><span class="q">${inView.length}</span><span class="chev" aria-hidden="true">▾</span></button></div>
+    <div class="page-head tight"><h1>احتياجاتي</h1><button type="button" class="menubtn" id="lmenu" aria-expanded="false" aria-controls="lpanel"><b>${MENU.find((m) => m[0] === k && m[1] === V)[2]}</b><span class="q">${inView.length}</span><span class="chev" aria-hidden="true">▾</span></button></div>
     <main class="main">
       ${S.itemsOff && !S.items.length ? '<div class="banner"><div class="lines">«احتياجاتي» غير متاحة الآن: إما لا يوجد اتصال، أو لم تكتمل خطوة تجهيز قاعدة البيانات.</div></div>' : ''}
       <div class="lpanel" id="lpanel" hidden>
-        <div class="lpt">النوع</div>${[['all', 'الكل'], ['buy', 'مطلوب شراء'], ['todo', 'يلزم عمل']].map(([v, n]) => `<button type="button" data-lk="${v}" class="${k === v ? 'on' : ''}" aria-pressed="${k === v}">${n}<span>${cnt(v)}</span></button>`).join('')}
-        <div class="lpt">العرض</div>${VIEWS.map(([v, n]) => `<button type="button" data-lview="${v}" class="${V === v ? 'on' : ''}" aria-pressed="${V === v}">${v === 'all' ? 'كل الأوقات والأماكن' : n}<span>${open.filter({ any: isAny, all: () => true, in: (x) => x.place, at: (x) => x.at_name, before: (x) => x.before_date }[v]).length}</span></button>`).join('')}
+        ${MENU.map(([kk, vv, n]) => { const on = k === kk && V === vv; return `<button type="button" data-lk="${kk}" data-lview="${vv}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}<span>${openItems().filter((x) => (kk === 'all' || x.kind === kk) && VTEST[vv](x)).length}</span></button>`; }).join('')}
       </div>
-      ${k === 'all' ? '' : `<form id="qa" class="quick"><input class="input" id="qat" placeholder="${k === 'buy' ? 'اكتب ما تريد شراءه…' : 'اكتب ما تريد عمله…'}" aria-label="بند جديد" autocomplete="off" enterkeyhint="done">${micBtn('qat')}<button class="btn">أضف</button></form>
+      ${V !== 'all' && V !== 'any' && !addTo ? '' : `<form id="qa" class="quick"><input class="input" id="qat" placeholder="${{ buy: 'اكتب ما تريد شراءه…', todo: 'اكتب ما تريد عمله…', all: 'بند جديد…' }[k]}" aria-label="بند جديد" autocomplete="off" enterkeyhint="done">${micBtn('qat')}${k === 'all' ? '<button class="btn two" value="buy" aria-label="أضف إلى مطلوب شراء">شراء</button><button class="btn two" value="todo" aria-label="أضف إلى يلزم عمل">عمل</button>' : '<button class="btn">أضف</button>'}</form>
       ${addTo ? `<div class="hint">البند الجديد يُضاف إلى: ${esc(addTo)}</div>` : ''}`}
       ${vals.length > 1 ? '<div id="lvv"></div>' : ''}
       ${itemLegend(list, k === 'all')}
@@ -771,15 +773,14 @@ async function renderLists() {
       ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x)).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
     </main>`, { actions: [['inew', '+ بند بالتفاصيل', 'primary']] });
   bindItems(); bindMics();
-  app().querySelectorAll('[data-lk]').forEach((b) => b.onclick = () => go('lists', { listKind: b.dataset.lk }));
-  app().querySelectorAll('[data-lview]').forEach((b) => b.onclick = () => go('lists', { listView: b.dataset.lview, listVal: '' }));
+  app().querySelectorAll('[data-lk]').forEach((b) => b.onclick = () => go('lists', { listKind: b.dataset.lk, listView: b.dataset.lview, listVal: '' }));
   const mn = $('#lmenu'); mn.onclick = () => { const p = $('#lpanel'); p.hidden = !p.hidden; mn.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) window.scrollTo(0, 0); };
   if ($('#lvv')) combo('#lvv', { label: { any: 'الغرض', all: 'الغرض', in: 'المكان', at: 'عند', before: 'الموعد' }[V], list: () => vals, get: () => S.listVal, set: (v) => go('lists', { listVal: v }) });
   $('#inew').onclick = () => openItem(preset());
   const qa = $('#qa'); if (qa) qa.onsubmit = async (e) => {
     e.preventDefault(); const title = nh($('#qat').value.trim()); if (!title) return $('#qat').focus();
-    const b = qa.querySelector('.btn'); b.disabled = true;
-    try { S.items.push(must(await sb.from('diary_items').insert({ ...preset(), title }).select())[0]); await renderLists(); $('#qat').focus(); } catch (err) { b.disabled = false; toast(itemErr(err)); }
+    const b = e.submitter || qa.querySelector('.btn'); b.disabled = true;
+    try { S.items.push(must(await sb.from('diary_items').insert({ ...preset(), ...(k === 'all' ? { kind: e.submitter?.value || 'buy' } : {}), title }).select())[0]); if (k === 'all') toast('أُضيف إلى «' + KINDS[S.items.at(-1).kind] + '»'); await renderLists(); $('#qat').focus(); } catch (err) { b.disabled = false; toast(itemErr(err)); }
   };
   const db = $('#donebox'); if (db) db.addEventListener('toggle', () => { S.doneOpen = db.open; });
   const dc = $('#dclear'); if (dc) dc.onclick = async () => {

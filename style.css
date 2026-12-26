@@ -436,3 +436,5 @@ html,body{line-height:1.4}
 .lpanel button{display:flex;align-items:center;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font-size:calc(16px*var(--fs));font-weight:700;text-align:right;padding:2px 13px;cursor:pointer}
 .lpanel button:last-child{border-bottom:0}.lpanel button span{margin-inline-start:auto;color:var(--muted);font-weight:700}
 .lpanel button.on{background:var(--soft-on);color:var(--soft-on-ink);font-weight:800}.lpanel button.on::before{content:'✓';margin-inline-end:8px}
+
+.quick .btn.two{padding:0 11px;font-size:calc(15px*var(--fs))}

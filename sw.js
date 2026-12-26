@@ -1,5 +1,5 @@
 // دفتر الأيام — service worker: يحفظ واجهة التطبيق لتفتح بسرعة وبدون إنترنت
-const CACHE = 'daftar-v38';
+const CACHE = 'daftar-v39';
 const SHELL = ['./', 'index.html', 'style.css', 'fonts.css', 'app.js', 'offline.js', 'vendor/supabase.mjs', 'vendor/xlsx.mjs', 'privacy.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mishkat-logo.png'];
 // الخطوط لا تتغير: تُحفظ في ذاكرة مستقلة تبقى بعد التحديثات
 const FONTS = 'daftar-fonts';
