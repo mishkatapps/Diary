@@ -6,7 +6,7 @@ import { createClient } from './vendor/supabase.mjs';
 const TABLES = {
   diary_entries: { key: ['id'], uuid: true, def: { category: 'note', ord: 0, at_time: null, amount: null, note: null, people: [], event_id: null, source: null } },
   diary_events: { key: ['id'], uuid: true, def: { done: false, note: null, place: null, people: [] } },
-  diary_items: { key: ['id'], uuid: true, def: { kind: 'buy', qty: null, purpose: null, before_kind: null, before_date: null, place: null, note: null, done: false, done_at: null } },
+  diary_items: { key: ['id'], uuid: true, def: { kind: 'buy', qty: null, purpose: null, before_kind: null, before_date: null, place: null, at_name: null, note: null, done: false, done_at: null } },
   diary_photos: { key: ['id'], uuid: true, def: { entry_id: null, item_id: null } },
   diary_occ: { key: ['event_id', 'occurrence_at'], def: { done: false, known: false, known_eve: false, last_nag: null } },
   diary_lists: { key: ['kind', 'name'], def: {} },
