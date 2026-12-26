@@ -286,7 +286,7 @@ const NAVI = {
 /* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
 const navOf = (v) => v === 'photos' ? 'settings' : v;
 function shell(inner, { actions = [] } = {}) {
-  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['lists', 'القوائم'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['lists', 'احتياجاتي'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
   app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `<div class="netbar" id="netbar" role="status" hidden></div>${inner}
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
@@ -348,7 +348,7 @@ async function renderToday() {
     <main class="main">
       <h2 class="section-title">أحداث ${isToday ? 'اليوم' : 'هذا اليوم'}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">
-        ${entries.filter((e) => e.category !== 'place').length ? entries.filter((e) => e.category !== 'place').map(entryRow).join('') : '<div class="empty">لا شيء مسجّل بعد. اضغط «+ إضافة».</div>'}
+        ${entries.filter((e) => e.category !== 'place').length ? entries.filter((e) => e.category !== 'place').map((e) => entryRow(e)).join('') : '<div class="empty">لا شيء مسجّل بعد. اضغط «+ إضافة».</div>'}
       </div>
       ${dayEv.length ? `<h2 class="section-title">مواعيد ${isToday ? 'اليوم' : 'هذا اليوم'}</h2><div class="evls">${dayEv.map((o, i) => evRow(o, i)).join('')}</div>` : ''}
       ${soon.length ? `<div class="banner">${ICON.bell}<div class="lines">${soon.map((o) => `<span><b>${relLabel(o.at)}:</b> ${esc(o.ev.title)} (${whenText(o)})</span>`).join('')}</div></div>` : ''}
@@ -525,7 +525,7 @@ async function renderSearch() {
     for (const [day, list] of Object.entries(by)) {
       if (day.slice(0, 7) !== month) { month = day.slice(0, 7); html += `<h2 class="section-title" style="margin-top:6px">${fmtMonthYear.format(fromIso(month + '-01'))}</h2>`; }
       const pl = list.filter((r) => r.category === 'place').map((r) => r.text); const ev = list.filter((r) => r.category !== 'place');
-      html += `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(day))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map(entryRow).join('')}</section>`;
+      html += `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(day))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map((e) => entryRow(e)).join('')}</section>`;
     }
     box.innerHTML = html;
     box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
@@ -567,11 +567,11 @@ async function renderSearch() {
     const lim = S.qLim || 200; const part = show.slice(0, lim); await loadPhotoCounts(part.map((r) => r.id));
     if (tok !== doSearch.t) return;
     const opt = (v, cur) => ys.map((y) => `<option ${String(y) === String(cur) ? 'selected' : ''}>${y}</option>`).join('');
-    let html = `<div class="chips">${[['all', 'الكل'], ['entries', 'اليوميات'], ['places', 'الأماكن'], ['events', 'المواعيد'], ['items', 'القوائم']].map(([k, n]) => `<button type="button" class="chip ${kind === k ? 'on' : ''}" data-qk="${k}">${n} (${all[k]})</button>`).join('')}</div>
+    let html = `<div class="chips">${[['all', 'الكل'], ['entries', 'اليوميات'], ['places', 'الأماكن'], ['events', 'المواعيد'], ['items', 'احتياجاتي']].map(([k, n]) => `<button type="button" class="chip ${kind === k ? 'on' : ''}" data-qk="${k}">${n} (${all[k]})</button>`).join('')}</div>
       <div class="qrange"><label for="qf">من سنة</label><select class="input" id="qf"><option value="">البداية</option>${opt('f', S.qFrom)}</select><label for="qt">إلى</label><select class="input" id="qt"><option value="">الآن</option>${opt('t', S.qTo)}</select></div>`;
     if (!all[kind]) html += '<div class="empty">لا نتائج. جرّب كلمة أقصر أو وسّع الفترة.</div>';
     ROWS = [];
-    if ((kind === 'all' || kind === 'items') && its.length) html += `<h2 class="section-title">في القوائم</h2>${its.map((x) => itemRow(x)).join('')}`;
+    if ((kind === 'all' || kind === 'items') && its.length) html += `<h2 class="section-title">في احتياجاتي</h2>${its.map((x) => itemRow(x)).join('')}`;
     if ((kind === 'all' || kind === 'events') && evs.length) html += `<h2 class="section-title">في المواعيد</h2><div class="evls">${evs.map((ev, i) => { const at = nextAt(ev); return `${evRow({ ev, at, past: at < new Date() && !ev.done }, i)}<div class="hint">${fmtFull.format(at)}${ev.done ? ' — تم' : ''}</div>`; }).join('')}</div>`;
     if (part.length) html += `<h2 class="section-title">في اليوميات</h2>`;
     let last = ''; for (const r of part) { if (r.day !== last) { last = r.day; html += `<button class="result-day" data-goday="${r.day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(r.day))}</button>`; } html += entryRow(r, out.tokens); }
@@ -652,10 +652,10 @@ async function checkItem(x, done, log) {
   const row = { done, done_at: done ? new Date().toISOString() : null };
   must(await sb.from('diary_items').update(row).eq('id', x.id)); Object.assign(x, row);
   if (log) must(await sb.from('diary_entries').insert({ day: todayIso(), category: 'note', text: (x.kind === 'buy' ? 'شراء ' : '') + x.title + (x.qty ? ` (${x.qty})` : ''), note: x.note, ord: 10 }));
-  toast(!done ? 'رجع إلى القائمة' : log ? 'تم وسُجِّل في يومياتك' : 'تم ✓'); render();
+  toast(!done ? 'رجع إلى احتياجاتي' : log ? 'تم وسُجِّل في يومياتك' : 'تم ✓'); render();
 }
 function hereCard(title, list, f) {
-  return `<section class="herecard"><h2 class="section-title">${f === 'here' ? ICON.pin : ICON.bell} ${title}: ${nItems(list.length)}</h2>${list.slice(0, 4).map((x) => itemRow(x, 'kind+')).join('')}<button type="button" class="btn small sec" data-golist="${f}">${list.length > 4 ? `عرض الكل (${list.length})` : 'فتح القائمة'}</button></section>`;
+  return `<section class="herecard"><h2 class="section-title">${f === 'here' ? ICON.pin : ICON.bell} ${title}: ${nItems(list.length)}</h2>${list.slice(0, 4).map((x) => itemRow(x, 'kind+')).join('')}<button type="button" class="btn small sec" data-golist="${f}">${list.length > 4 ? `عرض الكل (${list.length})` : 'فتح احتياجاتي'}</button></section>`;
 }
 async function renderLists() {
   const all = S.items; const k = S.listKind; const pool = all.filter((x) => k === 'all' || x.kind === k); const open = pool.filter((x) => !x.done);
@@ -682,14 +682,14 @@ async function renderLists() {
   const done = pool.filter((x) => x.done).sort((a, b) => (a.done_at || '') < (b.done_at || '') ? 1 : -1);
   const kindNew = k === 'all' ? 'buy' : k;
   shell(`
-    <div class="page-head"><h1>القوائم</h1></div>
+    <div class="page-head"><h1>احتياجاتي</h1></div>
     <main class="main">
-      ${S.itemsOff && !S.items.length ? '<div class="banner"><div class="lines">القوائم غير متاحة الآن: إما لا يوجد اتصال، أو لم تكتمل خطوة تجهيز قاعدة البيانات.</div></div>' : ''}
+      ${S.itemsOff && !S.items.length ? '<div class="banner"><div class="lines">«احتياجاتي» غير متاحة الآن: إما لا يوجد اتصال، أو لم تكتمل خطوة تجهيز قاعدة البيانات.</div></div>' : ''}
       <div class="seg" role="group" aria-label="القائمة">${[['buy', 'مطلوب شراء'], ['todo', 'يلزم عمل'], ['all', 'الكل']].map(([v, n]) => `<button type="button" data-lk="${v}" class="${k === v ? 'on' : ''}" aria-pressed="${k === v}">${n} <span>${cnt(v)}</span></button>`).join('')}</div>
       ${k === 'all' ? '' : `<form id="qa" class="quick"><input class="input" id="qat" placeholder="${k === 'buy' ? 'اكتب ما تريد شراءه…' : 'اكتب ما تريد عمله…'}" aria-label="بند جديد" autocomplete="off" enterkeyhint="done">${micBtn('qat')}<button class="btn">أضف</button></form>
       ${cur && /^[pog]:/.test(cur.id) && cur.id !== 'o:date' ? `<div class="hint">البند الجديد يُضاف إلى: ${esc(cur.label)}</div>` : ''}`}
       ${fs.length ? `<div class="chips frow"><button type="button" class="chip ${cur ? '' : 'on'}" data-lf="">كل البنود</button>${fs.map((f) => `<button type="button" class="chip ${cur === f ? 'on' : ''}" data-lf="${esc(f.id)}">${esc(f.label)} (${f.n})</button>`).join('')}</div>` : ''}
-      ${gs.map((g) => `<section class="igroup">${g.title ? `<h2 class="group-title">${esc(g.title)} <span class="hint">(${nItems(g.items.length)})</span></h2>` : ''}${g.items.map((x) => itemRow(x, k === 'all' ? 'kind+' : '')).join('')}</section>`).join('') || `<div class="empty">${k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'القوائم فارغة.'}</div>`}
+      ${gs.map((g) => `<section class="igroup">${g.title ? `<h2 class="group-title">${esc(g.title)} <span class="hint">(${nItems(g.items.length)})</span></h2>` : ''}${g.items.map((x) => itemRow(x, k === 'all' ? 'kind+' : '')).join('')}</section>`).join('') || `<div class="empty">${k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
       ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x, k === 'all' ? 'kind+' : '')).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
     </main>`, { actions: [['inew', '+ بند بالتفاصيل', 'primary']] });
   const preset = () => { const f = S.listFilter; const o = f.startsWith('o:') && OCCAS.find((y) => y[0] === f.slice(2)); return { kind: kindNew, place: f.startsWith('p:') ? f.slice(2) : null, purpose: f.startsWith('g:') ? f.slice(2) : null, ...(o ? { before_kind: o[0], before_date: nextHijri(o[2], o[3]) } : {}) }; };
@@ -805,7 +805,7 @@ function openWelcome() {
 /* ---- حذف كل بيانات المستخدم ---- */
 function openWipe() {
   sheet(`<h2>حذف دفتري وكل بياناتي</h2>
-    <div class="banner"><div class="lines"><b>لا يمكن التراجع عن هذا الحذف.</b><span>تُحذف كل اليوميات والمواعيد والقوائم والصور والإعدادات من الخادم ومن هذا الجهاز. نزّل نسخة Excel أولًا إن أردت الاحتفاظ بها.</span></div></div>
+    <div class="banner"><div class="lines"><b>لا يمكن التراجع عن هذا الحذف.</b><span>تُحذف كل اليوميات والمواعيد والاحتياجات والصور والإعدادات من الخادم ومن هذا الجهاز. نزّل نسخة Excel أولًا إن أردت الاحتفاظ بها.</span></div></div>
     <div class="field"><label for="wx">للتأكيد اكتب كلمة: حذف</label><input class="input" id="wx" autocomplete="off"></div>
     <div class="sheet-actions"><div class="btns"><button class="btn warn" id="wgo" disabled>حذف نهائي</button><button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     $('#cancel').onclick = close; $('#wx').oninput = () => { $('#wgo').disabled = $('#wx').value.trim() !== 'حذف'; };
@@ -874,7 +874,7 @@ function renderSettings() {
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">تصدير البيانات</h2>
-        <p class="hint" style="margin:0">كل بياناتك في ثلاثة جداول: «اليوميات» و«المواعيد» و«القوائم».</p>
+        <p class="hint" style="margin:0">كل بياناتك في ثلاثة جداول: «اليوميات» و«المواعيد» و«احتياجاتي».</p>
         <div class="btns"><button class="btn small sec" id="xlsx">تنزيل ملف Excel</button><button class="btn small sec" id="gsheet">إنشاء Google Sheets</button></div>
         <div class="hint" id="expst" aria-live="polite"></div>
       </div>
@@ -932,7 +932,7 @@ async function exportTables() {
   const repName = (e) => e.repeat === 'every_n_days' ? `كل ${e.repeat_every} يوم` : e.repeat === 'monthly' && e.repeat_every > 1 ? `كل ${e.repeat_every} أشهر` : (REPEAT.find((x) => x[0] === e.repeat) || [, e.repeat])[1];
   const events = [['الموعد', 'أول تاريخ', 'الوقت', 'التاريخ الهجري', 'التكرار', 'التذكير', 'المكان', 'ملاحظة', 'الحالة'],
     ...S.events.map((e) => { const d = new Date(e.starts_at); return [e.title, iso(d), e.all_day ? 'طوال اليوم' : `${pad(d.getHours())}:${pad(d.getMinutes())}`, hijri(d), repName(e), remindText(e).replace(/ · .*$/, ''), e.place || '', e.note || '', e.done ? 'تم' : 'قادم']; })];
-  const items = [['القائمة', 'البند', 'الكمية', 'الغرض', 'قبل', 'التاريخ', 'عندما أكون في', 'ملاحظة', 'الحالة'],
+  const items = [['النوع', 'البند', 'الكمية', 'الغرض', 'قبل', 'التاريخ', 'عندما أكون في', 'ملاحظة', 'الحالة'],
     ...S.items.map((x) => [KINDS[x.kind], x.title, x.qty || '', x.purpose || '', x.before_kind && x.before_kind !== 'date' ? occName(x.before_kind) : '', x.before_date || '', x.place || '', x.note || '', x.done ? 'تم' : 'مطلوب'])];
   return { entries, events, items };
 }
@@ -945,7 +945,7 @@ async function exportXlsx() {
     const add = (rows, name, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map((w) => ({ wch: w })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) }; XLSX.utils.book_append_sheet(wb, ws, name); };
     add(entries, 'اليوميات', [11, 10, 18, 7, 44, 12, 30]);
     add(events, 'المواعيد', [40, 11, 10, 18, 14, 30, 14, 30, 8]);
-    add(items, 'القوائم', [14, 36, 10, 14, 14, 12, 16, 30, 8]);
+    add(items, 'احتياجاتي', [14, 36, 10, 14, 14, 12, 16, 30, 8]);
     XLSX.writeFile(wb, `دفتر الأيام ${todayIso()}.xlsx`);
     st.textContent = `تم: ${entries.length - 1} حدث و${events.length - 1} موعد و${items.length - 1} بند ✓`;
   } catch (e) { st.textContent = 'تعذّر إنشاء الملف: ' + e.message; }
@@ -969,11 +969,11 @@ async function gsheetExport(token) {
   try {
     const { entries, events, items } = await exportTables();
     const sheet = (title, id, rows) => ({ properties: { sheetId: id, title, rightToLeft: true, gridProperties: { frozenRowCount: 1, rowCount: rows.length + 10, columnCount: rows[0].length } } });
-    const ss = await call('https://sheets.googleapis.com/v4/spreadsheets', 'POST', { properties: { title: `دفتر الأيام — ${todayIso()}`, locale: 'ar_EG' }, sheets: [sheet('اليوميات', 1, entries), sheet('المواعيد', 2, events), sheet('القوائم', 3, items)] });
+    const ss = await call('https://sheets.googleapis.com/v4/spreadsheets', 'POST', { properties: { title: `دفتر الأيام — ${todayIso()}`, locale: 'ar_EG' }, sheets: [sheet('اليوميات', 1, entries), sheet('المواعيد', 2, events), sheet('احتياجاتي', 3, items)] });
     const base = `https://sheets.googleapis.com/v4/spreadsheets/${ss.spreadsheetId}`;
     for (let i = 0; i < entries.length; i += 2000) await call(`${base}/values/${encodeURIComponent(`'اليوميات'!A${i + 1}`)}?valueInputOption=RAW`, 'PUT', { values: entries.slice(i, i + 2000) });
     await call(`${base}/values/${encodeURIComponent("'المواعيد'!A1")}?valueInputOption=RAW`, 'PUT', { values: events });
-    await call(`${base}/values/${encodeURIComponent("'القوائم'!A1")}?valueInputOption=RAW`, 'PUT', { values: items });
+    await call(`${base}/values/${encodeURIComponent("'احتياجاتي'!A1")}?valueInputOption=RAW`, 'PUT', { values: items });
     const bold = (id) => ({ repeatCell: { range: { sheetId: id, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, backgroundColor: { red: 0.06, green: 0.36, blue: 0.35 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } });
     const fit = (id, n) => ({ autoResizeDimensions: { dimensions: { sheetId: id, dimension: 'COLUMNS', startIndex: 0, endIndex: n } } });
     await call(`${base}:batchUpdate`, 'POST', { requests: [bold(1), bold(2), bold(3), fit(1, entries[0].length), fit(2, events[0].length), fit(3, items[0].length), { setBasicFilter: { filter: { range: { sheetId: 1 } } } }] }).catch(() => {});
@@ -1600,7 +1600,7 @@ async function checkAlarms() {
 function renderLogin(msg = '') {
   app().innerHTML = `<div class="login">
     <h1>دفتر الأيام</h1>
-    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك وأماكنك وصورك، ومواعيدك القادمة مع التذكير، وقوائم ما تريد شراءه وعمله، وذكرياتك «في مثل هذا اليوم».</p>
+    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك وأماكنك وصورك، ومواعيدك القادمة مع التذكير، واحتياجاتك المطلوب شراؤها وعملها، وذكرياتك «في مثل هذا اليوم».</p>
     ${msg ? `<div class="banner"><div class="lines">${msg}</div></div>` : ''}
     <button class="gbtn" id="g">${ICON.google} الدخول بحساب Google</button>
     <a href="privacy.html" target="_blank" rel="noopener" style="text-align:center">سياسة الخصوصية</a>
