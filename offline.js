@@ -212,6 +212,7 @@ export function createOffline(URL_, KEY) {
           } catch (e) { markDown(); break; }
           if (r.status === 401 || r.status === 408 || r.status === 429 || r.status >= 500) { downUntil = Date.now() + 15000; break; }
           const bad = !r.ok && r.status !== 409; const why = bad ? await r.text() : '';
+          if (bad && op.blob) await net(`${URL_}/storage/v1/object/${op.bucket}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [op.path] }) }).catch(() => {});
           const tx = idb.transaction(['q', 'bad'], 'readwrite'); tx.objectStore('q').delete(key); if (bad) { tx.objectStore('bad').add({ ...op, why }); failed++; console.error('تغيير مرفوض', why); } await fin(tx);
           sent++;
         }
