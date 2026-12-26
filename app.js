@@ -756,20 +756,24 @@ async function renderLists() {
   const preset = () => ({ kind: kindNew, ...(fixed && (V === 'all' || V === 'any') ? { purpose: sel } : fixed && V === 'in' ? { place: sel } : fixed && V === 'at' ? { at_name: sel } : oc ? { before_kind: oc[0], before_date: nextHijri(oc[2], oc[3]) } : {}) });
   const addTo = fixed && (V === 'all' || V === 'any') ? sel : fixed && V === 'in' ? 'عندما أكون في ' + sel : fixed && V === 'at' ? 'عندما أكون عند ' + sel : oc ? sel : '';
   shell(`
-    <div class="page-head"><h1>احتياجاتي</h1></div>
+    <div class="page-head tight"><h1>احتياجاتي</h1><button type="button" class="menubtn" id="lmenu" aria-expanded="false" aria-controls="lpanel"><b>${V === 'all' ? { all: 'الكل', buy: 'مطلوب شراء', todo: 'يلزم عمل' }[k] : { all: '', buy: 'شراء · ', todo: 'عمل · ' }[k] + VIEWS.find((v) => v[0] === V)[1]}</b><span class="q">${inView.length}</span><span class="chev" aria-hidden="true">▾</span></button></div>
     <main class="main">
       ${S.itemsOff && !S.items.length ? '<div class="banner"><div class="lines">«احتياجاتي» غير متاحة الآن: إما لا يوجد اتصال، أو لم تكتمل خطوة تجهيز قاعدة البيانات.</div></div>' : ''}
-      <div class="seg" role="group" aria-label="القائمة">${[['buy', 'مطلوب شراء'], ['todo', 'يلزم عمل'], ['all', 'الكل']].map(([v, n]) => `<button type="button" data-lk="${v}" class="${k === v ? 'on' : ''}" aria-pressed="${k === v}">${n} <span>${cnt(v)}</span></button>`).join('')}</div>
+      <div class="lpanel" id="lpanel" hidden>
+        <div class="lpt">النوع</div>${[['all', 'الكل'], ['buy', 'مطلوب شراء'], ['todo', 'يلزم عمل']].map(([v, n]) => `<button type="button" data-lk="${v}" class="${k === v ? 'on' : ''}" aria-pressed="${k === v}">${n}<span>${cnt(v)}</span></button>`).join('')}
+        <div class="lpt">العرض</div>${VIEWS.map(([v, n]) => `<button type="button" data-lview="${v}" class="${V === v ? 'on' : ''}" aria-pressed="${V === v}">${v === 'all' ? 'كل الأوقات والأماكن' : n}<span>${open.filter({ any: isAny, all: () => true, in: (x) => x.place, at: (x) => x.at_name, before: (x) => x.before_date }[v]).length}</span></button>`).join('')}
+      </div>
       ${k === 'all' ? '' : `<form id="qa" class="quick"><input class="input" id="qat" placeholder="${k === 'buy' ? 'اكتب ما تريد شراءه…' : 'اكتب ما تريد عمله…'}" aria-label="بند جديد" autocomplete="off" enterkeyhint="done">${micBtn('qat')}<button class="btn">أضف</button></form>
       ${addTo ? `<div class="hint">البند الجديد يُضاف إلى: ${esc(addTo)}</div>` : ''}`}
-      <div class="viewpick"><div id="lv"></div>${vals.length > 1 ? '<div id="lvv"></div>' : ''}</div>
+      ${vals.length > 1 ? '<div id="lvv"></div>' : ''}
       ${itemLegend(list, k === 'all')}
       ${rows.length ? `<section class="igroup">${rows.map((x) => itemRow(x, hide)).join('')}</section>` : ''}${rows.length ? '' : `<div class="empty">${V !== 'all' ? 'لا بنود مسجّلة في هذا العرض.' : k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
       ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x)).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
     </main>`, { actions: [['inew', '+ بند بالتفاصيل', 'primary']] });
   bindItems(); bindMics();
   app().querySelectorAll('[data-lk]').forEach((b) => b.onclick = () => go('lists', { listKind: b.dataset.lk }));
-  combo('#lv', { label: 'العرض', none: 'all', list: () => VIEWS.map(([v, n]) => [v, n, open.filter({ any: isAny, all: () => true, in: (x) => x.place, at: (x) => x.at_name, before: (x) => x.before_date }[v]).length]), get: () => S.listView, set: (v) => go('lists', { listView: v, listVal: '' }) });
+  app().querySelectorAll('[data-lview]').forEach((b) => b.onclick = () => go('lists', { listView: b.dataset.lview, listVal: '' }));
+  const mn = $('#lmenu'); mn.onclick = () => { const p = $('#lpanel'); p.hidden = !p.hidden; mn.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) window.scrollTo(0, 0); };
   if ($('#lvv')) combo('#lvv', { label: { any: 'الغرض', all: 'الغرض', in: 'المكان', at: 'عند', before: 'الموعد' }[V], list: () => vals, get: () => S.listVal, set: (v) => go('lists', { listVal: v }) });
   $('#inew').onclick = () => openItem(preset());
   const qa = $('#qa'); if (qa) qa.onsubmit = async (e) => {
