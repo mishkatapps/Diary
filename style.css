@@ -311,3 +311,23 @@ a{color:var(--primary)}
 mark{background:var(--warm);color:var(--warm-ink);border-radius:5px;padding:0 3px}
 .qrange{display:flex;align-items:center;gap:8px;font-weight:700}.qrange label{white-space:nowrap}.qrange .input{flex:1;min-width:0;height:46px}
 .entry .t .s{display:block;font-size:15px}
+
+/* زر يفتح قائمة خيارات */
+.combos{display:flex;flex-direction:column;gap:10px}
+.combo{border:1.5px solid var(--line2);border-radius:14px;background:var(--card);color:var(--ink);overflow:hidden}
+.combo.has{border-color:var(--primary)}
+.cbtn{width:100%;min-height:54px;border:0;background:none;color:inherit;display:flex;align-items:center;gap:8px;padding:6px 14px;text-align:right;cursor:pointer}
+.cbtn .cl{font-size:15px;font-weight:700;color:var(--muted);white-space:nowrap}
+.cbtn b{flex:1;min-width:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.combo.has .cbtn b{color:var(--primary);font-weight:800}
+.cbtn .chev{font-size:20px;color:var(--primary);transition:transform .2s}.combo.open .chev{transform:rotate(180deg)}
+.cpanel{border-top:1px solid var(--line);background:var(--bg)}
+.cadd{padding:10px 10px 4px}
+.copts{max-height:264px;overflow:auto}
+.copt{display:flex;border-bottom:1px solid var(--line)}.copt:last-child{border:0}
+.copt button{flex:1;min-height:50px;border:0;background:none;color:var(--ink);text-align:right;padding:6px 16px;font-size:17px;font-weight:600;cursor:pointer}
+.copt.on button:first-child{background:var(--soft-on);color:var(--soft-on-ink);font-weight:800}
+.copt button.cnew{color:var(--primary);font-weight:800}.copt button.cx{flex:0 0 52px;text-align:center;padding:0;color:var(--muted)}
+.copt span{color:var(--muted);font-weight:600}
+.viewpick{display:flex;flex-direction:column;gap:8px}
+@media (prefers-reduced-motion: reduce){.cbtn .chev{transition:none}}
