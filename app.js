@@ -286,7 +286,7 @@ const NAVI = {
 /* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
 const navOf = (v) => v === 'photos' ? 'settings' : v;
 function shell(inner, { actions = [] } = {}) {
-  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['lists', 'احتياجاتي'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'مواعيدي'], ['lists', 'احتياجاتي'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
   app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `<div class="netbar" id="netbar" role="status" hidden></div>${inner}
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
@@ -407,7 +407,7 @@ function renderUpcoming() {
   const groups = [];
   for (const o of list) { const g = o.past ? 'فات موعدها — اضغط الجرس لتسجيل «تم»' : dayHead(o.at); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); grp.items.push(o); }
   shell(`
-    <div class="page-head"><h1>القادم</h1></div>
+    <div class="page-head"><h1>مواعيدي</h1></div>
     <main class="main">
       ${groups.length ? groups.slice(0, 60).map((g) => `<div class="group-title">${esc(g.g)}</div><div class="evls">${g.items.map((o, i) => evRow(o, i)).join('')}</div>`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
     </main>`, { actions: [['addev', '+ موعد جديد', 'primary']] });
