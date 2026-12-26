@@ -331,3 +331,25 @@ mark{background:var(--warm);color:var(--warm-ink);border-radius:5px;padding:0 3p
 .copt span{color:var(--muted);font-weight:600}
 .viewpick{display:flex;flex-direction:column;gap:8px}
 @media (prefers-reduced-motion: reduce){.cbtn .chev{transition:none}}
+
+/* البند في صف واحد، والتمييز بالألوان */
+:root{--in:#0B6B66;--in-b:#DDF0ED;--at:#6B3FA0;--at-b:#EDE4F8;--by:#9A4A00;--by-b:#FCE8D2;--for:#1F5C9E;--for-b:#DFEBF8;--kbuy:#6B7A83;--ktodo:#C2185B}
+[data-theme=dark]{--in:#7FE0D6;--in-b:#173F3C;--at:#D3B5FF;--at-b:#38294F;--by:#FFC27A;--by-b:#46300F;--for:#9CCBFF;--for-b:#1B3654;--kbuy:#A9B8C0;--ktodo:#FF7FAE}
+.c-in{--c:var(--in);--cb:var(--in-b)}.c-at{--c:var(--at);--cb:var(--at-b)}.c-by{--c:var(--by);--cb:var(--by-b)}.c-for{--c:var(--for);--cb:var(--for-b)}
+.k-buy{--k:var(--kbuy)}.k-todo{--k:var(--ktodo)}
+.igroup{gap:6px}
+.item-row{min-height:52px;border-inline-start:6px solid var(--k)}
+.item-row .ck{width:48px}.item-row .ck input{width:26px;height:26px;accent-color:var(--k)}
+.item-row .it{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;padding:6px 0 6px 8px;white-space:nowrap;overflow:hidden}
+.item-row .it b{flex:0 9 auto;min-width:42%;overflow:hidden;text-overflow:ellipsis;font-size:17px;line-height:1.7}
+.item-row .it b.sh{flex-shrink:0;min-width:0}
+.item-row .it b:last-child{min-width:0}
+.item-row .q{flex-shrink:0;font-size:14px;font-weight:700;color:var(--muted)}
+.item-row .tags{flex:0 1 auto;min-width:0;margin-inline-start:auto;flex-wrap:nowrap;gap:9px;overflow:hidden}
+.tg{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--c);font-size:14.5px;font-weight:800;line-height:1.7}
+.tg.c-by{flex-shrink:0}
+.tg.hot{background:var(--c);color:var(--card);border-radius:8px;padding:1px 7px}
+.item-row.done .tags{opacity:.65}
+.gt-p{color:var(--in)}.gt-w{color:var(--at)}.gt-b{color:var(--by)}
+.ilegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13.5px;font-weight:700;color:var(--muted)}
+.ilegend span{display:inline-flex;align-items:center;gap:5px}.ilegend i{width:12px;height:12px;border-radius:4px;background:var(--c,var(--k))}

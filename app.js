@@ -636,14 +636,20 @@ const isNear = (x) => !!x.before_date && daysTo(x.before_date) <= 14;
 const beforeText = (x) => !x.before_date ? '' : 'قبل ' + (x.before_kind && x.before_kind !== 'date' ? occName(x.before_kind) : fmtDayMonth.format(fromIso(x.before_date)));
 const leftText = (d) => { const n = daysTo(d); return n < 0 ? 'فات وقته' : n === 0 ? 'اليوم' : n === 1 ? 'باقٍ يوم' : n === 2 ? 'باقٍ يومان' : n <= 10 ? `باقٍ ${n} أيام` : `باقٍ ${n} يومًا`; };
 const nItems = (n) => n === 1 ? 'بند واحد' : n === 2 ? 'بندان' : n <= 10 ? `${n} بنود` : `${n} بندًا`;
+/* البند في صف واحد: العنوان، ثم بياناته بألوان ثابتة (المكان، عند، قبل، الغرض). ما يذكره عنوان المجموعة لا يتكرر في الصف */
 function itemRow(x, hide = '') {
-  const b = []; if (hide === 'kind+') b.push(`<span class="tag k">${x.kind === 'buy' ? 'شراء' : 'عمل'}</span>`);
-  if (x.qty) b.push(`<span class="tag">${esc(x.qty)}</span>`); if (x.purpose) b.push(`<span class="tag">${esc(x.purpose)}</span>`);
-  if (x.place) b.push(`<span class="tag p">${ICON.pin}${esc(x.place)}</span>`);
-  if (x.at_name) b.push(`<span class="tag p">عند ${esc(x.at_name)}</span>`);
-  if (x.before_date) b.push(`<span class="tag b ${!x.done && isNear(x) ? 'hot' : ''}">${esc(beforeText(x))}${x.done ? '' : ' — ' + leftText(x.before_date)}</span>`);
-  const n = S.photoCount?.[x.id]; if (n) b.push(`<span class="tag">📷 ${n}</span>`);
-  return `<div class="item-row ${x.done ? 'done' : ''}"><label class="ck"><input type="checkbox" data-ick="${x.id}" ${x.done ? 'checked' : ''} aria-label="تم: ${esc(x.title)}"></label><button type="button" class="it" data-iop="${x.id}"><b>${esc(x.title)}</b>${b.length ? `<span class="tags">${b.join('')}</span>` : ''}</button></div>`;
+  const b = []; const tag = (c, t, full) => b.push(`<span class="tg ${c}" title="${esc(full)}">${esc(t)}</span>`);
+  if (x.place && !hide.includes('p')) tag('c-in', x.place, 'عندما أكون في ' + x.place);
+  if (x.at_name && !hide.includes('w')) tag('c-at', x.at_name, 'عندما أكون عند ' + x.at_name);
+  if (x.before_date && !hide.includes('b')) tag('c-by' + (!x.done && isNear(x) ? ' hot' : ''), beforeText(x).replace('قبل ', ''), beforeText(x) + ' — ' + leftText(x.before_date));
+  if (x.purpose) tag('c-for', x.purpose, 'الغرض: ' + x.purpose);
+  const n = S.photoCount?.[x.id]; const full = [KINDS[x.kind], x.title, x.qty, x.place && 'عندما أكون في ' + x.place, x.at_name && 'عندما أكون عند ' + x.at_name, x.before_date && `${beforeText(x)}، ${leftText(x.before_date)}`, x.purpose && 'الغرض ' + x.purpose, n && 'معه صور'].filter(Boolean).join('، ');
+  return `<div class="item-row k-${x.kind} ${x.done ? 'done' : ''}"><label class="ck"><input type="checkbox" data-ick="${x.id}" ${x.done ? 'checked' : ''} aria-label="تم: ${esc(x.title)}"></label><button type="button" class="it" data-iop="${x.id}" aria-label="${esc(full)}"><b${x.title.length <= 14 ? ' class="sh"' : ''}>${esc(x.title)}</b>${x.qty ? `<span class="q">${esc(x.qty)}</span>` : ''}${n ? '<span class="q">📷</span>' : ''}${b.length ? `<span class="tags">${b.join('')}</span>` : ''}</button></div>`;
+}
+/* مفتاح الألوان: يظهر منه ما هو مستخدم فقط */
+function itemLegend(list, kinds) {
+  const l = [kinds && list.some((x) => x.kind === 'buy') && ['k-buy', 'شراء'], kinds && list.some((x) => x.kind === 'todo') && ['k-todo', 'عمل'], list.some((x) => x.place) && ['c-in', 'في'], list.some((x) => x.at_name) && ['c-at', 'عند'], list.some((x) => x.before_date) && ['c-by', 'قبل'], list.some((x) => x.purpose) && ['c-for', 'الغرض']].filter(Boolean);
+  return l.length ? `<div class="ilegend" aria-hidden="true">${l.map(([c, n]) => `<span class="${c}"><i></i>${n}</span>`).join('')}</div>` : '';
 }
 function bindItems(root = app()) {
   root.querySelectorAll('[data-iop]').forEach((b) => b.onclick = () => openItem(S.items.find((x) => x.id === b.dataset.iop)));
@@ -656,7 +662,7 @@ async function checkItem(x, done, log) {
   toast(!done ? 'رجع إلى احتياجاتي' : log ? 'تم وسُجِّل في يومياتك' : 'تم ✓'); render();
 }
 function hereCard(title, list, f) {
-  return `<section class="herecard"><h2 class="section-title">${f === 'here' ? ICON.pin : ICON.bell} ${title}: ${nItems(list.length)}</h2>${list.slice(0, 4).map((x) => itemRow(x, 'kind+')).join('')}<button type="button" class="btn small sec" data-golist="${f}">${list.length > 4 ? `عرض الكل (${list.length})` : 'فتح احتياجاتي'}</button></section>`;
+  return `<section class="herecard"><h2 class="section-title">${f === 'here' ? ICON.pin : ICON.bell} ${title}: ${nItems(list.length)}</h2>${list.slice(0, 4).map((x) => itemRow(x, f === 'here' ? 'p' : '')).join('')}<button type="button" class="btn small sec" data-golist="${f}">${list.length > 4 ? `عرض الكل (${list.length})` : 'فتح احتياجاتي'}</button></section>`;
 }
 /* زر مختصر يفتح قائمة خيارات تحته: بحث، واختيار، وإضافة قيمة جديدة */
 function combo(sel, o) {
@@ -711,7 +717,7 @@ async function renderLists() {
   const vals = [['', { all: 'كل الأغراض', in: 'كل الأماكن', at: 'الجميع', before: 'كل المواعيد' }[V], inView.length], ...(ns ? [['*', V === 'in' ? 'حيث أنا الآن' : 'اقترب وقتها', ns]] : []), ...[...vc].map(([v, n]) => [v, v, n])];
   if (!vals.some((v) => v[0] === S.listVal)) S.listVal = '';
   const sel = S.listVal; const list = !sel ? inView : inView.filter((x) => sel === '*' ? star(x) : val(x) === sel);
-  const groups = new Map(); const put = (key, ord, title, x) => { if (!groups.has(key)) groups.set(key, { ord, title, items: [] }); groups.get(key).items.push(x); };
+  const groups = new Map(); const put = (key, ord, title, x) => { if (!groups.has(key)) groups.set(key, { key, ord, title, items: [] }); groups.get(key).items.push(x); };
   const byPlace = (x) => put('p' + x.place, (isHere(x) ? '0' : '1') + x.place, `عندما أكون في ${x.place}${isHere(x) ? ' — أنت هنا الآن' : ''}`, x);
   const byAt = (x) => put('w' + x.at_name, '2' + x.at_name, `عندما أكون عند ${x.at_name}`, x);
   const byDate = (x) => put('b' + beforeText(x), '3' + x.before_date, beforeText(x), x);
@@ -733,8 +739,9 @@ async function renderLists() {
       ${k === 'all' ? '' : `<form id="qa" class="quick"><input class="input" id="qat" placeholder="${k === 'buy' ? 'اكتب ما تريد شراءه…' : 'اكتب ما تريد عمله…'}" aria-label="بند جديد" autocomplete="off" enterkeyhint="done">${micBtn('qat')}<button class="btn">أضف</button></form>
       ${addTo ? `<div class="hint">البند الجديد يُضاف إلى: ${esc(addTo)}</div>` : ''}`}
       <div class="viewpick"><div id="lv"></div>${vals.length > 1 ? '<div id="lvv"></div>' : ''}</div>
-      ${gs.map((g) => `<section class="igroup">${g.title ? `<h2 class="group-title">${esc(g.title)} <span class="hint">(${nItems(g.items.length)})</span></h2>` : ''}${g.items.map((x) => itemRow(x, k === 'all' ? 'kind+' : '')).join('')}</section>`).join('') || `<div class="empty">${V !== 'all' ? 'لا بنود مسجّلة في هذا العرض.' : k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
-      ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x, k === 'all' ? 'kind+' : '')).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
+      ${itemLegend(list, k === 'all')}
+      ${gs.map((g) => `<section class="igroup">${g.title ? `<h2 class="group-title gt-${g.key[0]}">${esc(g.title)} <span class="hint">(${nItems(g.items.length)})</span></h2>` : ''}${g.items.map((x) => itemRow(x, g.key[0])).join('')}</section>`).join('') || `<div class="empty">${V !== 'all' ? 'لا بنود مسجّلة في هذا العرض.' : k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
+      ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x)).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
     </main>`, { actions: [['inew', '+ بند بالتفاصيل', 'primary']] });
   bindItems(); bindMics();
   app().querySelectorAll('[data-lk]').forEach((b) => b.onclick = () => go('lists', { listKind: b.dataset.lk }));
