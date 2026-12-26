@@ -286,7 +286,7 @@ const NAVI = {
 /* كل الأوامر أسفل الشاشة: شريط أوامر خاص بكل شاشة، وتحته شريط التنقل */
 const navOf = (v) => v === 'photos' ? 'settings' : v;
 function shell(inner, { actions = [] } = {}) {
-  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'القادم'], ['lists', 'احتياجاتي'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
+  const tabs = [['today', 'اليوم'], ['calendar', 'التقويم'], ['upcoming', 'مواعيدي'], ['lists', 'احتياجاتي'], ['search', 'السجلات'], ['settings', 'الإعدادات']];
   app().classList.toggle('nobar', !actions.length);
   app().innerHTML = `<div class="netbar" id="netbar" role="status" hidden></div>${inner}
     ${actions.length ? `<div class="actionbar">${actions.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div>` : ''}
@@ -407,7 +407,7 @@ function renderUpcoming() {
   const groups = [];
   for (const o of list) { const g = o.past ? 'فات موعدها — اضغط الجرس لتسجيل «تم»' : dayHead(o.at); let grp = groups.find((x) => x.g === g); if (!grp) groups.push(grp = { g, items: [] }); grp.items.push(o); }
   shell(`
-    <div class="page-head"><h1>القادم</h1></div>
+    <div class="page-head"><h1>مواعيدي</h1></div>
     <main class="main">
       ${groups.length ? groups.slice(0, 60).map((g) => `<div class="group-title">${esc(g.g)}</div><div class="evls">${g.items.map((o, i) => evRow(o, i)).join('')}</div>`).join('') : '<div class="empty">لا مواعيد قادمة. أضف موعدًا وسيذكّرك التطبيق قبله.</div>'}
     </main>`, { actions: [['addev', '+ موعد جديد', 'primary']] });
@@ -639,10 +639,10 @@ const nItems = (n) => n === 1 ? 'بند واحد' : n === 2 ? 'بندان' : n <
 /* البند في صف واحد: العنوان، ثم بياناته بألوان ثابتة (المكان، عند، قبل، الغرض). ما يذكره عنوان المجموعة لا يتكرر في الصف */
 function itemRow(x, hide = '') {
   const b = []; const tag = (c, t, full) => b.push(`<span class="tg ${c}" title="${esc(full)}">${esc(t)}</span>`);
-  if (x.place && !hide.includes('p')) tag('c-in', x.place, 'عندما أكون في ' + x.place);
+  if (x.place && !hide.includes('p')) tag('c-in' + (!x.done && isHere(x) ? ' hot' : ''), x.place, 'عندما أكون في ' + x.place);
   if (x.at_name && !hide.includes('w')) tag('c-at', x.at_name, 'عندما أكون عند ' + x.at_name);
   if (x.before_date && !hide.includes('b')) tag('c-by' + (!x.done && isNear(x) ? ' hot' : ''), beforeText(x).replace('قبل ', ''), beforeText(x) + ' — ' + leftText(x.before_date));
-  if (x.purpose) tag('c-for', x.purpose, 'الغرض: ' + x.purpose);
+  if (x.purpose && !hide.includes('g') && b.length < 3) tag('c-for', x.purpose, 'الغرض: ' + x.purpose);
   const n = S.photoCount?.[x.id]; const full = [KINDS[x.kind], x.title, x.qty, x.place && 'عندما أكون في ' + x.place, x.at_name && 'عندما أكون عند ' + x.at_name, x.before_date && `${beforeText(x)}، ${leftText(x.before_date)}`, x.purpose && 'الغرض ' + x.purpose, n && 'معه صور'].filter(Boolean).join('، ');
   return `<div class="item-row k-${x.kind} ${x.done ? 'done' : ''}"><label class="ck"><input type="checkbox" data-ick="${x.id}" ${x.done ? 'checked' : ''} aria-label="تم: ${esc(x.title)}"></label><button type="button" class="it" data-iop="${x.id}" aria-label="${esc(full)}"><b${x.title.length <= 14 ? ' class="sh"' : ''}>${esc(x.title)}</b>${x.qty ? `<span class="q">${esc(x.qty)}</span>` : ''}${n ? '<span class="q">📷</span>' : ''}${b.length ? `<span class="tags">${b.join('')}</span>` : ''}</button></div>`;
 }
@@ -703,34 +703,29 @@ const rememberOpts = (row) => saveOpts((o) => { let ch = false; for (const k in 
 const forgetOpt = (k, v) => saveOpts((o) => { o[k] = (o[k] || []).filter((y) => y !== v); });
 const canForget = (k) => (v) => savedOpts(k).includes(v) && !S.items.some((x) => x[FIELD[k]] === v);
 const itemErr = (e) => /at_name/.test(e.message) ? '«عندما أكون عند» تحتاج تشغيل ملف diary-needs-setup.sql في Supabase أولًا' : 'تعذر الحفظ: ' + e.message;
-const VIEWS = [['all', 'الكل'], ['in', 'عندما أكون في'], ['at', 'عندما أكون عند'], ['before', 'قبل موعد محدد']];
+const isAny = (x) => !x.place && !x.at_name && !x.before_date;
+const VIEWS = [['any', 'في أي وقت'], ['all', 'الكل'], ['in', 'عندما أكون في'], ['at', 'عندما أكون عند'], ['before', 'قبل موعد محدد']];
 async function renderLists() {
   const all = S.items; const k = S.listKind; const pool = all.filter((x) => k === 'all' || x.kind === k); const open = pool.filter((x) => !x.done);
   await loadPhotoCounts(all.map((x) => x.id), 'item_id');
   const cnt = (kk) => openItems().filter((x) => kk === 'all' || x.kind === kk).length;
   // العرض: الكل، أو بحسب المكان، أو من/ما أكون عنده، أو الموعد — ثم قيمة بعينها
-  const V = S.listView; const has = { all: () => true, in: (x) => !!x.place, at: (x) => !!x.at_name, before: (x) => !!x.before_date }[V];
-  const val = { all: (x) => x.purpose, in: (x) => x.place, at: (x) => x.at_name, before: beforeText }[V];
+  const V = S.listView; const has = { any: isAny, all: () => true, in: (x) => !!x.place, at: (x) => !!x.at_name, before: (x) => !!x.before_date }[V];
+  const val = { any: (x) => x.purpose, all: (x) => x.purpose, in: (x) => x.place, at: (x) => x.at_name, before: beforeText }[V];
   const star = V === 'in' ? isHere : V === 'before' ? isNear : () => false;
   const inView = open.filter(has); const vc = new Map(); for (const x of [...inView].sort((a, b) => V === 'before' ? (a.before_date < b.before_date ? -1 : 1) : 0)) if (val(x)) vc.set(val(x), (vc.get(val(x)) || 0) + 1);
   const ns = inView.filter(star).length;
-  const vals = [['', { all: 'كل الأغراض', in: 'كل الأماكن', at: 'الجميع', before: 'كل المواعيد' }[V], inView.length], ...(ns ? [['*', V === 'in' ? 'حيث أنا الآن' : 'اقترب وقتها', ns]] : []), ...[...vc].map(([v, n]) => [v, v, n])];
+  const vals = [['', { any: 'كل الأغراض', all: 'كل الأغراض', in: 'كل الأماكن', at: 'الجميع', before: 'كل المواعيد' }[V], inView.length], ...(ns ? [['*', V === 'in' ? 'حيث أنا الآن' : 'اقترب وقتها', ns]] : []), ...[...vc].map(([v, n]) => [v, v, n])];
   if (!vals.some((v) => v[0] === S.listVal)) S.listVal = '';
   const sel = S.listVal; const list = !sel ? inView : inView.filter((x) => sel === '*' ? star(x) : val(x) === sel);
-  const groups = new Map(); const put = (key, ord, title, x) => { if (!groups.has(key)) groups.set(key, { key, ord, title, items: [] }); groups.get(key).items.push(x); };
-  const byPlace = (x) => put('p' + x.place, (isHere(x) ? '0' : '1') + x.place, `عندما أكون في ${x.place}${isHere(x) ? ' — أنت هنا الآن' : ''}`, x);
-  const byAt = (x) => put('w' + x.at_name, '2' + x.at_name, `عندما أكون عند ${x.at_name}`, x);
-  const byDate = (x) => put('b' + beforeText(x), '3' + x.before_date, beforeText(x), x);
-  for (const x of list) {
-    if (V === 'in') byPlace(x); else if (V === 'at') byAt(x); else if (V === 'before') byDate(x);
-    else if (x.place) byPlace(x); else if (x.at_name) byAt(x); else if (x.before_date) byDate(x);
-    else put('z', '4', list.some((y) => y.place || y.at_name || y.before_date) ? 'في أي وقت' : '', x);
-  }
-  const gs = [...groups.values()].sort((a, b) => a.ord < b.ord ? -1 : 1);
+  // قائمة واحدة متصلة: «في أي وقت» أولًا، ثم حيث أنا الآن، ثم بالمكان، ثم «عند»، ثم الأقرب موعدًا
+  const rank = (x) => V === 'before' ? x.before_date : V === 'at' ? x.at_name : isAny(x) ? '0' : isHere(x) ? '1' + x.place : x.place ? '2' + x.place : x.at_name ? '3' + x.at_name : '4' + x.before_date;
+  const rows = [...list].sort((a, b) => rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0);
+  const hide = sel && sel !== '*' ? { in: 'p', at: 'w', before: 'b' }[V] || (sel ? 'g' : '') : ''; // القيمة المختارة مكتوبة في الزر، فلا تتكرر في الصفوف
   const done = pool.filter((x) => x.done).sort((a, b) => (a.done_at || '') < (b.done_at || '') ? 1 : -1);
   const kindNew = k === 'all' ? 'buy' : k; const oc = V === 'before' && OCCAS.find((o) => 'قبل ' + o[1] === sel); const fixed = sel && sel !== '*';
-  const preset = () => ({ kind: kindNew, ...(fixed && V === 'all' ? { purpose: sel } : fixed && V === 'in' ? { place: sel } : fixed && V === 'at' ? { at_name: sel } : oc ? { before_kind: oc[0], before_date: nextHijri(oc[2], oc[3]) } : {}) });
-  const addTo = fixed && V === 'all' ? sel : fixed && V === 'in' ? 'عندما أكون في ' + sel : fixed && V === 'at' ? 'عندما أكون عند ' + sel : oc ? sel : '';
+  const preset = () => ({ kind: kindNew, ...(fixed && (V === 'all' || V === 'any') ? { purpose: sel } : fixed && V === 'in' ? { place: sel } : fixed && V === 'at' ? { at_name: sel } : oc ? { before_kind: oc[0], before_date: nextHijri(oc[2], oc[3]) } : {}) });
+  const addTo = fixed && (V === 'all' || V === 'any') ? sel : fixed && V === 'in' ? 'عندما أكون في ' + sel : fixed && V === 'at' ? 'عندما أكون عند ' + sel : oc ? sel : '';
   shell(`
     <div class="page-head"><h1>احتياجاتي</h1></div>
     <main class="main">
@@ -740,13 +735,13 @@ async function renderLists() {
       ${addTo ? `<div class="hint">البند الجديد يُضاف إلى: ${esc(addTo)}</div>` : ''}`}
       <div class="viewpick"><div id="lv"></div>${vals.length > 1 ? '<div id="lvv"></div>' : ''}</div>
       ${itemLegend(list, k === 'all')}
-      ${gs.map((g) => `<section class="igroup">${g.title ? `<h2 class="group-title gt-${g.key[0]}">${esc(g.title)} <span class="hint">(${nItems(g.items.length)})</span></h2>` : ''}${g.items.map((x) => itemRow(x, g.key[0])).join('')}</section>`).join('') || `<div class="empty">${V !== 'all' ? 'لا بنود مسجّلة في هذا العرض.' : k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
+      ${rows.length ? `<section class="igroup">${rows.map((x) => itemRow(x, hide)).join('')}</section>` : ''}${rows.length ? '' : `<div class="empty">${V !== 'all' ? 'لا بنود مسجّلة في هذا العرض.' : k === 'todo' ? 'لا مهام مطلوبة الآن.' : k === 'buy' ? 'لا مشتريات مطلوبة الآن.' : 'لا احتياجات مسجّلة الآن.'}</div>`}
       ${done.length ? `<details class="card" id="donebox" ${S.doneOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">تم (${done.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${done.slice(0, 50).map((x) => itemRow(x)).join('')}<button type="button" class="btn small warn" id="dclear">حذف كل ما تم</button></div></details>` : ''}
     </main>`, { actions: [['inew', '+ بند بالتفاصيل', 'primary']] });
   bindItems(); bindMics();
   app().querySelectorAll('[data-lk]').forEach((b) => b.onclick = () => go('lists', { listKind: b.dataset.lk }));
-  combo('#lv', { label: 'العرض', none: 'all', list: () => VIEWS.map(([v, n]) => [v, n, open.filter({ all: () => true, in: (x) => x.place, at: (x) => x.at_name, before: (x) => x.before_date }[v]).length]), get: () => S.listView, set: (v) => go('lists', { listView: v, listVal: '' }) });
-  if ($('#lvv')) combo('#lvv', { label: { all: 'الغرض', in: 'المكان', at: 'عند', before: 'الموعد' }[V], list: () => vals, get: () => S.listVal, set: (v) => go('lists', { listVal: v }) });
+  combo('#lv', { label: 'العرض', none: 'all', list: () => VIEWS.map(([v, n]) => [v, n, open.filter({ any: isAny, all: () => true, in: (x) => x.place, at: (x) => x.at_name, before: (x) => x.before_date }[v]).length]), get: () => S.listView, set: (v) => go('lists', { listView: v, listVal: '' }) });
+  if ($('#lvv')) combo('#lvv', { label: { any: 'الغرض', all: 'الغرض', in: 'المكان', at: 'عند', before: 'الموعد' }[V], list: () => vals, get: () => S.listVal, set: (v) => go('lists', { listVal: v }) });
   $('#inew').onclick = () => openItem(preset());
   const qa = $('#qa'); if (qa) qa.onsubmit = async (e) => {
     e.preventDefault(); const title = nh($('#qat').value.trim()); if (!title) return $('#qat').focus();
