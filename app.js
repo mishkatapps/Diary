@@ -67,7 +67,7 @@ const MISHKAT = `<a class="mishkat" href="https://mishkatapps.github.io/" target
 
 
 /* المجموعات اللونية */
-const THEMES = [['olive', 'زيتوني', ['#0F5C5A', '#B8761F', '#F6F1E7']], ['mishkat', 'مشكاة', ['#13235A', '#A8821F', '#F4F1E8']], ['sky', 'أزرق', ['#17497F', '#B85F10', '#F1F5F9']], ['rose', 'عنّابي', ['#74283A', '#9C6E1C', '#F8F2EF']], ['dark', 'ليلي داكن', ['#111719', '#4CC3B8', '#F2B54E']], ['contrast', 'تباين عالٍ', ['#000000', '#FFFFFF', '#9A4A00']]];
+const THEMES = [['olive', 'زيتوني', ['#0F5C5A', '#B8761F', '#F6F1E7']], ['mishkat', 'مشكاة', ['#13235A', '#A8821F', '#F4F1E8']], ['sky', 'أزرق', ['#17497F', '#B85F10', '#F1F5F9']], ['rose', 'عنّابي', ['#74283A', '#9C6E1C', '#F8F2EF']], ['dark', 'ليلي داكن', ['#111719', '#4CC3B8', '#F2B54E']], ['contrast', 'تباين عالٍ', ['#000000', '#FFFFFF', '#9A4A00']], ['paper', 'ورقي', ['#6A4A2B', '#A0621A', '#F5EBD7']], ['violet', 'بنفسجي', ['#4B3379', '#9A6A14', '#F5F2FA']]];
 const curTheme = () => { try { return localStorage.getItem('diary_theme') || S.settings?.data?.theme || 'olive'; } catch (e) { return S.settings?.data?.theme || 'olive'; } };
 function setTheme(t, save) {
   document.documentElement.setAttribute('data-theme', t);
@@ -76,6 +76,25 @@ function setTheme(t, save) {
   if (save && S.user) { S.settings.data = { ...(S.settings.data || {}), theme: t }; sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data }).then(() => {}); }
 }
 try { setTheme(localStorage.getItem('diary_theme') || 'olive'); } catch (e) {}
+/* الشكل: الخط، وحجمه، وطريقة عرض السجلات (list: متقارب، rows: صف لكل يوم) */
+const FONTS = [['almarai', 'المراعي', 'Almarai'], ['cairo', 'القاهرة', 'Cairo'], ['tajawal', 'تجوال', 'Tajawal'], ['plex', 'بلكس', 'IBM Plex Sans Arabic'], ['naskh', 'نسخ', 'Noto Naskh Arabic'], ['amiri', 'أميري', 'Amiri'], ['kufi', 'كوفي', 'Noto Kufi Arabic'], ['readex', 'ريدكس', 'Readex Pro']];
+const SIZES = [['0.9', 'صغير'], ['1', 'عادي'], ['1.12', 'كبير'], ['1.25', 'كبير جدًا']];
+const RECV = [['list', 'متقارب'], ['rows', 'صف لكل يوم']];
+/* ثيمات جاهزة: [الاسم، الألوان، الخط، الحجم، عرض السجلات] */
+const PRESETS = [['زيتوني عصري', 'olive', 'almarai', '1', 'list'], ['مشكاة', 'mishkat', 'cairo', '1', 'list'], ['سماوي مختصر', 'sky', 'almarai', '1', 'rows'], ['دفتر ورقي', 'paper', 'naskh', '1', 'list'], ['عنّابي كلاسيكي', 'rose', 'amiri', '1.12', 'list'], ['ليلي هادئ', 'dark', 'readex', '1', 'list'], ['بنفسجي كوفي', 'violet', 'kufi', '0.9', 'list'], ['تجوال خفيف', 'olive', 'tajawal', '1', 'rows'], ['واضح وكبير', 'contrast', 'plex', '1.25', 'list']];
+const fontOf = (k) => (FONTS.find((f) => f[0] === k) || FONTS[0])[2];
+let LOOK = { font: 'almarai', size: '1', rec: 'list' };
+function setLook(l) {
+  LOOK = { ...LOOK, ...l }; const r = document.documentElement.style;
+  r.setProperty('--font', `'${fontOf(LOOK.font)}'`); r.setProperty('--fs', SIZES.some((x) => x[0] === LOOK.size) ? LOOK.size : '1');
+  try { localStorage.setItem('diary_look', JSON.stringify(LOOK)); } catch (e) {}
+}
+try { setLook(JSON.parse(localStorage.getItem('diary_look') || '{}')); } catch (e) { setLook({}); }
+async function saveLook(l, theme) {
+  if (theme) setTheme(theme); setLook(l); render();
+  S.settings.data = { ...(S.settings.data || {}), theme: curTheme(), look: LOOK };
+  try { must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data })); } catch (e) { toast('تعذر حفظ الشكل: ' + e.message); }
+}
 
 /* ---------------- state ---------------- */
 const S = {
@@ -388,7 +407,7 @@ async function renderCalendar() {
   const hm = { format: (x) => HMONTHS[hParts(x).month - 1] };
   shell(`
     <main class="main">
-      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint hj">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span><button class="linkbtn" id="hadj" style="font-size:15px;margin-top:4px">ضبط بداية الشهر الهجري</button></div>
+      <div class="cal-title"><h1>${fmtMonthYear.format(first)}</h1><span class="hint hj">${hm.format(first)}${h1.month !== h2.month ? ' – ' + hm.format(last) : ''} ${h2.year} هـ</span><button class="linkbtn" id="hadj" style="font-size:calc(15px*var(--fs));margin-top:4px">ضبط بداية الشهر الهجري</button></div>
       <div class="wk">${WD.map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="cal">${cells.join('')}</div>
       <p class="hint">النقطة = أحداث مسجّلة في اليوم، والإطار المنقّط = موعد. اضغط على أي يوم لفتحه.</p>
@@ -433,7 +452,7 @@ function bindRows(root = app()) {
 function openOcc(o) {
   const ev = o.ev;
   const rep = ev.repeat === 'none' ? 'مرة واحدة' : ev.repeat === 'every_n_days' ? `كل ${ev.repeat_every} يوم` : ev.repeat === 'monthly' && ev.repeat_every > 1 ? `كل ${ev.repeat_every} أشهر` : (REPEAT.find((x) => x[0] === ev.repeat) || [, ''])[1];
-  const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:17px"><span style="min-width:92px;font-weight:700;color:var(--muted)">${k}</span><span style="font-weight:600">${esc(v)}</span></div>` : '';
+  const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:calc(17px*var(--fs))"><span style="min-width:92px;font-weight:700;color:var(--muted)">${k}</span><span style="font-weight:600">${esc(v)}</span></div>` : '';
   sheet(`<h2>${BELL} ${esc(ev.title)}</h2>
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
       ${row('الموعد', `${fmtFull.format(o.at)} — ${whenText(o)}`)}
@@ -478,6 +497,14 @@ async function markDone(ev, log) {
 
 /* ---- السجلات: كل الأيام من الأحدث إلى الأقدم، مع البحث و«في مثل هذا اليوم» ---- */
 const REC_PAGE = 400;
+const MNAMES = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(L, { month: 'long' }).format(new Date(2026, i, 1)));
+/* يوم واحد في السجلات: «متقارب» (اليوم ثم أحداثه) أو «صف لكل يوم». full: التاريخ كاملًا في نتائج البحث */
+function dayRow(day, list, { full, tokens } = {}) {
+  const d = fromIso(day); const pl = [...new Set(list.filter((r) => r.category === 'place').map((r) => r.text))].join('، '); const ev = list.filter((r) => r.category !== 'place');
+  if (LOOK.rec === 'rows' && !full) return `<button type="button" class="dr1 ${ev.length ? '' : 'q'}" data-goday="${day}" aria-label="${esc(fmtFull.format(d) + (pl ? '، ' + pl : '') + (ev.length ? '، ' + ev.map((e) => e.text).join('، ') : ''))}"><span class="n">${d.getDate()}</span><span class="w">${fmtWeekday.format(d)}</span><span class="t">${ev.map((e) => esc(e.text) + (S.photoCount?.[e.id] ? ' 📷' : '')).join('<i> • </i>')}</span><span class="plc">${esc(pl)}</span></button>`;
+  const line = (e) => { const x = [e.at_time ? timeLabel(e.at_time) : '', e.amount != null ? `${+e.amount} جنيه` : ''].filter(Boolean).join('، '); return `<button type="button" class="ea" data-entry="${e.id}">${tokens ? hl(e.text, tokens) : esc(e.text)}${x ? ` <span class="x2">(${esc(x)})</span>` : ''}${S.photoCount?.[e.id] ? ' <span class="x2">📷</span>' : ''}${tokens && e.note && matches(sn(e.note), tokens, true) ? `<span class="s">${hl(e.note, tokens)}</span>` : ''}</button>`; };
+  return `<div class="da"><button type="button" class="dh" data-goday="${day}">${full ? fmtFull.format(d) : `${fmtWeekday.format(d)} ${d.getDate()}`}${pl ? ` <span class="plc">${tokens ? hl(pl, tokens) : esc(pl)}</span>` : ''}</button>${ev.map(line).join('')}</div>`;
+}
 async function renderSearch() {
   const md = S.day.slice(5); const d = fromIso(S.day);
   const [mem, stats] = await Promise.all([sb.rpc('diary_on_this_day', { md }), sb.rpc('diary_stats')]);
@@ -487,14 +514,15 @@ async function renderSearch() {
   let entries = 0; for (const r of st) if (r.category !== 'place') entries += +r.entries;
   const fd = must(await sb.from('diary_entries').select('day').order('day').limit(1))?.[0]?.day; const years = fd ? (new Date().getFullYear() - +fd.slice(0, 4) + 1) : 0;
   const word = S.statWord || (S.isOld ? 'القاهرة' : S.settings.default_place || S.places[0] || '');
-  const from = S.recFrom || ''; // شهر البداية لو اختار المستخدم «انتقل إلى شهر»
+  const from = S.recFrom || ''; // شهر البداية من قائمتي الشهر والسنة
+  const nowY = new Date().getFullYear(), firstY = fd ? +fd.slice(0, 4) : nowY; const selY = from ? +from.slice(0, 4) : nowY, selM = from ? +from.slice(5, 7) : new Date().getMonth() + 1;
   shell(`
-    <div class="page-head"><h1>السجلات</h1></div>
+    <div class="page-head tight"><h1>السجلات</h1><form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل الدفتر…" aria-label="ابحث في كل الدفتر" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form></div>
     <main class="main">
-      <form class="search" id="sf" role="search"><input class="input" id="q" type="search" placeholder="ابحث في كل الدفتر…" aria-label="ابحث في كل الدفتر" value="${esc(S.q || '')}" enterkeyhint="search">${ICON.search}<button type="submit" class="sbtn">بحث</button></form>
       <div id="results"></div>
-      <div id="recwrap" style="display:flex;flex-direction:column;gap:14px">
-        <details class="memory" id="membox" ${S.memOpen ? 'open' : ''}><summary><h2 class="section-title" style="color:var(--hero-ink);flex:1">في مثل هذا اليوم · ${fmtDayMonth.format(d)}${Object.keys(byYear).length ? ` <span class="memn">(${Object.keys(byYear).length} ${Object.keys(byYear).length === 1 ? 'سنة' : Object.keys(byYear).length === 2 ? 'سنتين' : Object.keys(byYear).length <= 10 ? 'سنوات' : 'سنة'})</span>` : ''}</h2><span class="chev" aria-hidden="true">▾</span></summary>
+      <div id="recwrap" class="recwrap">
+        <div class="duo">
+        <details class="memory" id="membox" ${S.memOpen ? 'open' : ''}><summary><h2 class="section-title" style="color:var(--hero-ink);flex:1">في مثل هذا اليوم${S.day === todayIso() ? '' : ' · ' + fmtDayMonth.format(d)}${Object.keys(byYear).length ? ` <span class="memn">(${Object.keys(byYear).length} ${Object.keys(byYear).length === 1 ? 'سنة' : Object.keys(byYear).length === 2 ? 'سنتين' : Object.keys(byYear).length <= 10 ? 'سنوات' : 'سنة'})</span>` : ''}</h2><span class="chev" aria-hidden="true">▾</span></summary>
           ${Object.keys(byYear).length ? Object.entries(byYear).sort((a, b) => b[0] - a[0]).map(([y, t]) => `<div class="m"><span>${y}</span><span>${esc(t.join('، '))}</span></div>`).join('') : '<div class="m">لا يوجد تسجيل في نفس اليوم من سنوات سابقة.</div>'}
         </details>
         <details class="card" id="statsbox" ${S.statsOpen ? 'open' : ''}><summary class="section-title" style="cursor:pointer">📊 إحصائيات</summary>
@@ -508,8 +536,9 @@ async function renderSearch() {
             <div class="bars" id="bars"><div class="hint">جارٍ الحساب…</div></div>
           </div>
         </details>
-        <div style="display:flex;gap:8px;align-items:center"><label for="lm" style="font-weight:700">انتقل إلى شهر:</label><input class="input" id="lm" type="month" value="${from}" min="${(fd || todayIso()).slice(0, 7)}" max="${todayIso().slice(0, 7)}" style="flex:1;height:44px">${from ? '<button class="btn small sec" id="lmnew">الأحدث</button>' : ''}</div>
-        <div id="records" style="display:flex;flex-direction:column;gap:14px"><div class="hint">جارٍ تحميل السجلات…</div></div>
+        </div>
+        <div class="msel"><label for="lmm">الشهر<select class="input" id="lmm">${MNAMES.map((n, i) => `<option value="${i + 1}" ${i + 1 === selM ? 'selected' : ''} ${selY === nowY && i > new Date().getMonth() ? 'disabled' : ''}>${n}</option>`).join('')}</select></label><label for="lmy">السنة<select class="input" id="lmy">${Array.from({ length: nowY - firstY + 1 }, (_, i) => nowY - i).map((y) => `<option ${y === selY ? 'selected' : ''}>${y}</option>`).join('')}</select></label><button type="button" class="btn sec" id="lmnew" ${from ? '' : 'disabled'}>الأحدث</button></div>
+        <div id="records"><div class="hint">جارٍ تحميل السجلات…</div></div>
         <button class="btn sec" id="recmore" style="width:100%" hidden>عرض الأقدم</button>
       </div>
     </main>`);
@@ -523,10 +552,10 @@ async function renderSearch() {
     const by = {}; for (const r of rec.rows) (by[r.day] ||= []).push(r);
     let html = '', month = '';
     for (const [day, list] of Object.entries(by)) {
-      if (day.slice(0, 7) !== month) { month = day.slice(0, 7); html += `<h2 class="section-title" style="margin-top:6px">${fmtMonthYear.format(fromIso(month + '-01'))}</h2>`; }
-      const pl = list.filter((r) => r.category === 'place').map((r) => r.text); const ev = list.filter((r) => r.category !== 'place');
-      html += `<section style="display:flex;flex-direction:column;gap:6px"><button class="result-day" data-goday="${day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(day))}${pl.length ? ` · <span class="plc">${esc(pl.join('، '))}</span>` : ''}</button>${ev.map((e) => entryRow(e)).join('')}</section>`;
+      if (day.slice(0, 7) !== month) { if (month) html += '</div>'; month = day.slice(0, 7); html += `<h2 class="mh">${fmtMonthYear.format(fromIso(month + '-01'))}</h2><div class="dls">`; }
+      html += dayRow(day, list);
     }
+    html += '</div>'; if (from && Object.keys(by)[0].slice(0, 7) !== from) html = `<div class="hint">لا تسجيل في ${MNAMES[selM - 1]} ${selY}. هذا أقرب ما قبله:</div>` + html;
     box.innerHTML = html;
     box.querySelectorAll('[data-goday]').forEach((b) => b.onclick = () => go('today', { day: b.dataset.goday }));
     box.querySelectorAll('[data-entry]').forEach((b) => b.onclick = () => openEntry(rec.rows.find((e) => e.id === b.dataset.entry)));
@@ -550,8 +579,8 @@ async function renderSearch() {
     io.observe(more);
   }
   loadMore();
-  $('#lm').onchange = () => { if ($('#lm').value) go('search', { recFrom: $('#lm').value }); };
-  const ln = $('#lmnew'); if (ln) ln.onclick = () => go('search', { recFrom: '' });
+  const jump = () => { let m = +$('#lmm').value; const y = +$('#lmy').value; if (y === nowY) m = Math.min(m, new Date().getMonth() + 1); go('search', { recFrom: `${y}-${pad(m)}` }); };
+  $('#lmm').onchange = jump; $('#lmy').onchange = jump; $('#lmnew').onclick = () => go('search', { recFrom: '' });
 
   /* البحث: يُظهر النتائج مكان السجلات، ومسح الكلمة يرجّع السجلات */
   const doSearch = async () => {
@@ -574,7 +603,7 @@ async function renderSearch() {
     if ((kind === 'all' || kind === 'items') && its.length) html += `<h2 class="section-title">في احتياجاتي</h2>${its.map((x) => itemRow(x)).join('')}`;
     if ((kind === 'all' || kind === 'events') && evs.length) html += `<h2 class="section-title">في المواعيد</h2><div class="evls">${evs.map((ev, i) => { const at = nextAt(ev); return `${evRow({ ev, at, past: at < new Date() && !ev.done }, i)}<div class="hint">${fmtFull.format(at)}${ev.done ? ' — تم' : ''}</div>`; }).join('')}</div>`;
     if (part.length) html += `<h2 class="section-title">في اليوميات</h2>`;
-    let last = ''; for (const r of part) { if (r.day !== last) { last = r.day; html += `<button class="result-day" data-goday="${r.day}" style="border:0;background:none;text-align:right;cursor:pointer">${fmtFull.format(fromIso(r.day))}</button>`; } html += entryRow(r, out.tokens); }
+    if (part.length) { const by = new Map(); for (const r of part) by.has(r.day) ? by.get(r.day).push(r) : by.set(r.day, [r]); html += `<div class="dls">${[...by].map(([d2, l]) => dayRow(d2, l, { full: true, tokens: out.tokens })).join('')}</div>`; }
     if (show.length > lim) html += `<button class="btn sec" id="qmore" style="width:100%">عرض المزيد (${show.length - lim})</button>`;
     res.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">${html}</div>`;
     bindRows(res); bindItems(res);
@@ -865,7 +894,7 @@ function openWipe() {
         const ph = must(await sb.from('diary_photos').select('path')) || [];
         for (let i = 0; i < ph.length; i += 100) await OFF.removeFiles(PH_BUCKET, ph.slice(i, i + 100).map((p) => p.path));
         must(await sb.rpc('diary_delete_my_data'));
-        await OFF.wipe(); try { ['diary_theme', 'diary_snooze', 'diary_seen'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+        await OFF.wipe(); try { ['diary_theme', 'diary_look', 'diary_snooze', 'diary_seen'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
         await sb.auth.signOut({ scope: 'local' }); alert('حُذفت كل بياناتك.'); location.reload();
       } catch (e) { $('#wgo').disabled = false; toast('تعذر الحذف: ' + e.message); }
     };
@@ -878,8 +907,15 @@ function renderSettings() {
     <div class="page-head"><h1>الإعدادات</h1></div>
     <main class="main">
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
-        <h2 class="section-title">ألوان التطبيق</h2>
+        <h2 class="section-title">ثيمات جاهزة</h2>
+        <div class="presets">${PRESETS.map(([n, t, f, z, r], i) => { const on = curTheme() === t && LOOK.font === f && LOOK.size === z && LOOK.rec === r; return `<button class="preset ${on ? 'on' : ''}" data-preset="${i}" data-theme="${t}" aria-pressed="${on}" style="font-family:'${fontOf(f)}'"><span class="p1">${n}</span><span class="p2"><i></i>يوم وحدث</span><span class="p3">${FONTS.find((x) => x[0] === f)[1]}${z !== '1' ? '، ' + SIZES.find((x) => x[0] === z)[1] : ''}${r === 'rows' ? '، صف لكل يوم' : ''}</span></button>`; }).join('')}</div>
+        <h3 class="section-title">أو اختر بنفسك</h3>
+        <span class="lbl">الألوان</span>
         <div class="themes">${THEMES.map(([k, n, c]) => `<button class="theme-opt ${curTheme() === k ? 'on' : ''}" data-theme-pick="${k}" aria-pressed="${curTheme() === k}"><span class="sw">${c.map((x) => `<span style="background:${x}"></span>`).join('')}</span>${n}</button>`).join('')}</div>
+        <span class="lbl">الخط</span>
+        <div class="fontsel">${FONTS.map(([k, n, f]) => `<button class="${LOOK.font === k ? 'on' : ''}" data-font="${k}" aria-pressed="${LOOK.font === k}" style="font-family:'${f}'">${n}</button>`).join('')}</div>
+        <span class="lbl">حجم الخط</span><div class="chips">${SIZES.map(([k, n]) => `<button class="chip ${LOOK.size === k ? 'on' : ''}" data-size="${k}" aria-pressed="${LOOK.size === k}">${n}</button>`).join('')}</div>
+        <span class="lbl">عرض السجلات</span><div class="chips">${RECV.map(([k, n]) => `<button class="chip ${LOOK.rec === k ? 'on' : ''}" data-rec="${k}" aria-pressed="${LOOK.rec === k}">${n}</button>`).join('')}</div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">المكان المعتاد</h2>
@@ -936,7 +972,11 @@ function renderSettings() {
       ${MISHKAT}
       <p class="credit">${esc(S.user?.email || '')}</p>
     </main>`, { fab: false });
-  app().querySelectorAll('[data-theme-pick]').forEach((b) => b.onclick = () => { setTheme(b.dataset.themePick, true); renderSettings(); });
+  app().querySelectorAll('[data-theme-pick]').forEach((b) => b.onclick = () => saveLook({}, b.dataset.themePick));
+  app().querySelectorAll('[data-preset]').forEach((b) => b.onclick = () => { const [n, t, f, z, r] = PRESETS[+b.dataset.preset]; saveLook({ font: f, size: z, rec: r }, t); toast('ثيم «' + n + '»'); });
+  app().querySelectorAll('[data-font]').forEach((b) => b.onclick = () => saveLook({ font: b.dataset.font }));
+  app().querySelectorAll('[data-size]').forEach((b) => b.onclick = () => saveLook({ size: b.dataset.size }));
+  app().querySelectorAll('[data-rec]').forEach((b) => b.onclick = () => saveLook({ rec: b.dataset.rec }));
   photoQuota().then((q) => { const el = $('#phquota'); if (el) el.innerHTML = quotaHtml(q); });
   $('#pharch').onclick = () => go('photos');
   $('#nag').onchange = async (e) => { S.settings.data = { ...(S.settings.data || {}), nag: e.target.checked }; must(await sb.from('diary_settings').upsert({ user_id: S.user.id, default_place: S.settings.default_place, data: S.settings.data })); toast('تم الحفظ'); };
@@ -1137,7 +1177,7 @@ async function gcalImport(token) {
       $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد';
       $('#gcl').innerHTML = items.length ? items.map((x, i) => `<div class="card" style="display:flex;flex-direction:column;gap:6px">
         <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-gi="${i}" ${x.pick ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px;flex-shrink:0">
-        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:var(--warm-ink)">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
+        <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:calc(14px*var(--fs))">${esc(x.title)}</b><span class="hint">المرة القادمة: ${fmtFull.format(x.next)} — ${fmtTime.format(x.next)} · ${repText(x)}${x.approx ? ' (تقريبي)' : ''}</span>${x.dup ? '<span class="hint" style="color:var(--warm-ink)">موجود في التطبيق — حدّده لتحديثه</span>' : ''}</span></label>
         ${'' && `<select class="input" style="height:40px" data-gc="${i}" aria-label="فئة ${esc(x.title)}">${S.cats.map((c) => `<option value="${c.id}" ${c.id === x.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>`).join('') : '<div class="empty">لا توجد مواعيد قادمة في هذا التقويم.</div>';
       document.querySelectorAll('[data-gi]').forEach((c) => c.onchange = () => { items[+c.dataset.gi].pick = c.checked; $('#ok').textContent = items.some((x) => x.pick && x.dup) ? 'نقل وتحديث المحدد' : 'نقل المحدد'; });
       document.querySelectorAll('[data-gc]').forEach((c) => c.onchange = () => { items[+c.dataset.gc].category = c.value; });
@@ -1182,7 +1222,7 @@ function openHijriAdj(p0, near) {
   const draw = () => {
     const raw = rawStart(y, m, near); const map = S.settings.data?.hijri_adj || {}; const cur = adjOf({ year: y, month: m }); const own = `${y}-${m}` in map;
     $('#hm').textContent = `${HMONTHS[m - 1]} ${y} هـ`;
-    $('#hopts').innerHTML = [-2, -1, 0, 1, 2].map((sh) => { const d = addDays(raw, sh); return `<button type="button" class="chip ${sh === cur ? 'on' : ''}" data-sh="${sh}" style="justify-content:space-between;width:100%;min-height:52px;font-size:17px"><span>${fmtFull.format(d)}</span><span style="opacity:.8;font-size:14px">${sh === 0 ? 'حسب أم القرى' : sh > 0 ? `متأخر ${sh === 1 ? 'يومًا' : 'يومين'}` : `مبكر ${sh === -1 ? 'يومًا' : 'يومين'}`}</span></button>`; }).join('');
+    $('#hopts').innerHTML = [-2, -1, 0, 1, 2].map((sh) => { const d = addDays(raw, sh); return `<button type="button" class="chip ${sh === cur ? 'on' : ''}" data-sh="${sh}" style="justify-content:space-between;width:100%;min-height:52px;font-size:calc(17px*var(--fs))"><span>${fmtFull.format(d)}</span><span style="opacity:.8;font-size:calc(14px*var(--fs))">${sh === 0 ? 'حسب أم القرى' : sh > 0 ? `متأخر ${sh === 1 ? 'يومًا' : 'يومين'}` : `مبكر ${sh === -1 ? 'يومًا' : 'يومين'}`}</span></button>`; }).join('');
     $('#hnote').textContent = own ? 'هذا الشهر مضبوط يدويًا.' : cur ? 'الضبط الحالي موروث من شهر سابق.' : 'الشهر حسب تقويم أم القرى.';
     document.querySelectorAll('[data-sh]').forEach((b) => b.onclick = async () => {
       const sh = +b.dataset.sh; const nm = { ...(S.settings.data?.hijri_adj || {}) }; nm[`${y}-${m}`] = sh;
@@ -1193,7 +1233,7 @@ function openHijriAdj(p0, near) {
     });
   };
   sheet(`<h2>ضبط بداية الشهر الهجري</h2>
-    <div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><button class="btn small sec" id="hprev" style="flex:0 0 auto">السابق</button><b id="hm" style="font-size:20px;color:var(--hijri)"></b><button class="btn small sec" id="hnext" style="flex:0 0 auto">التالي</button></div>
+    <div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><button class="btn small sec" id="hprev" style="flex:0 0 auto">السابق</button><b id="hm" style="font-size:calc(20px*var(--fs));color:var(--hijri)"></b><button class="btn small sec" id="hnext" style="flex:0 0 auto">التالي</button></div>
     <p class="hint" style="margin:0">اختر اليوم الذي بدأ فيه الشهر (حسب رؤية الهلال في مصر مثلًا). يسري الضبط على هذا الشهر وما بعده حتى تضبط شهرًا آخر.</p>
     <div id="hopts" style="display:flex;flex-direction:column;gap:8px"></div>
     <div class="hint" id="hnote"></div>
@@ -1536,7 +1576,7 @@ function openEvent(ev = null, preset = {}) {
     <div class="field"><label for="et">العنوان</label><div class="withmic"><input class="input" id="et" value="${esc(ev?.title || preset.title || '')}" placeholder="مثال: كشف أسنان — عين شمس التخصصي">${micBtn('et')}</div></div>
     ${dtpHtml(base)}
     <div class="hint" id="ehj"></div>
-    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="ead" ${allDay ? 'checked' : ''} style="width:20px;height:20px"> طوال اليوم (بدون وقت)</label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs))"><input type="checkbox" id="ead" ${allDay ? 'checked' : ''} style="width:20px;height:20px"> طوال اليوم (بدون وقت)</label>
     <div class="field"><span class="lbl">التذكير</span><div class="schedule"><div>📅 <b>قبلها بيوم:</b> تنبيهان (10 صباحًا و8 مساءً) حتى تختار «${KNOW}»</div><div>⏰ <b>يوم الموعد:</b> كل ساعتين قبل الموعد حتى تختار «${KNOW}»</div><div>🔔 <b>بعد الموعد:</b> كل ساعة حتى تختار «تم»</div></div></div>
     <div class="field"><span class="lbl">طريقة التنبيه</span><div class="chips" id="am"></div></div>
     <div class="field"><span class="lbl">التكرار</span><div class="chips" id="rp"></div><input class="input" id="rn" type="number" min="1" placeholder="كل كم؟" value="${ev?.repeat_every || ''}" style="display:none"></div>
@@ -1648,7 +1688,7 @@ async function checkAlarms() {
 function renderLogin(msg = '') {
   app().innerHTML = `<div class="login">
     <h1>دفتر الأيام</h1>
-    <p class="muted" style="margin:0;font-size:16px;line-height:1.8">يومياتك وأماكنك وصورك، ومواعيدك القادمة مع التذكير، واحتياجاتك المطلوب شراؤها وعملها، وذكرياتك «في مثل هذا اليوم».</p>
+    <p class="muted" style="margin:0;font-size:calc(16px*var(--fs));line-height:1.8">يومياتك وأماكنك وصورك، ومواعيدك القادمة مع التذكير، واحتياجاتك المطلوب شراؤها وعملها، وذكرياتك «في مثل هذا اليوم».</p>
     ${msg ? `<div class="banner"><div class="lines">${msg}</div></div>` : ''}
     <button class="gbtn" id="g">${ICON.google} الدخول بحساب Google</button>
     <a href="privacy.html" target="_blank" rel="noopener" style="text-align:center">سياسة الخصوصية</a>
@@ -1670,6 +1710,7 @@ async function realBoot() {
   }
   await loadBase(); S.isOld = !S.isNew && !('no_hamza' in (S.settings.data || {})); // دفتر من قبل فتح التطبيق للمستخدمين
   if (S.settings.data?.theme && S.settings.data.theme !== curTheme()) setTheme(S.settings.data.theme);
+  if (S.settings.data?.look) setLook(S.settings.data.look);
   await backfillPlace().catch((e) => console.warn(e));
   if (new URLSearchParams(location.search).has('gsheet')) {
     history.replaceState(null, '', location.pathname);

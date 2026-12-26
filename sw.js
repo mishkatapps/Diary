@@ -1,19 +1,22 @@
 // دفتر الأيام — service worker: يحفظ واجهة التطبيق لتفتح بسرعة وبدون إنترنت
-const CACHE = 'daftar-v36';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'offline.js', 'vendor/supabase.mjs', 'vendor/xlsx.mjs', 'privacy.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mishkat-logo.png'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+const CACHE = 'daftar-v37';
+const SHELL = ['./', 'index.html', 'style.css', 'fonts.css', 'app.js', 'offline.js', 'vendor/supabase.mjs', 'vendor/xlsx.mjs', 'privacy.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mishkat-logo.png'];
+// الخطوط لا تتغير: تُحفظ في ذاكرة مستقلة تبقى بعد التحديثات
+const FONTS = 'daftar-fonts';
+const BASE_FONTS = [400, 700, 800].flatMap((w) => ['arabic', 'latin'].map((s) => `fonts/almarai-${s}-${w}-normal.woff2`));
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => caches.open(FONTS)).then((c) => c.addAll(BASE_FONTS)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.hostname.endsWith('supabase.co')) return;
-  if (u.origin === location.origin) {
+  if (u.origin === location.origin && u.pathname.endsWith('.woff2')) {
+    e.respondWith(caches.open(FONTS).then((c) => c.match(e.request).then((r) => r || fetch(e.request).then((n) => { if (n.ok) c.put(e.request, n.clone()); return n; }))));
+  } else if (u.origin === location.origin) {
     // الشبكة أولًا، ولو تأخرت أو انقطعت نستخدم النسخة المحفوظة
     const saved = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || (e.request.mode === 'navigate' ? caches.match('index.html') : undefined));
     const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); } return r; });
     const slow = new Promise((ok) => setTimeout(() => saved().then((r) => r && ok(r)), 5000));
     e.respondWith(Promise.race([net, slow]).catch(() => saved().then((r) => r || Response.error())));
-  } else if (u.hostname.includes('fonts.g')) {
-    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((n) => { const c = n.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return n; })));
   }
 });
 // المتصفح أحيانًا يجدّد الاشتراك: نعمل اشتراك جديد، والتطبيق يرفعه للخادم أول ما يتفتح
