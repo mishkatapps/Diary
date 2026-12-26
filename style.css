@@ -353,3 +353,15 @@ mark{background:var(--warm);color:var(--warm-ink);border-radius:5px;padding:0 3p
 .gt-p{color:var(--in)}.gt-w{color:var(--at)}.gt-b{color:var(--by)}
 .ilegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13.5px;font-weight:700;color:var(--muted)}
 .ilegend span{display:inline-flex;align-items:center;gap:5px}.ilegend i{width:12px;height:12px;border-radius:4px;background:var(--c,var(--k))}
+
+/* زرا العرض في صف واحد، والبنود قائمة واحدة متصلة */
+.viewpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.viewpick .combo.open,.viewpick .combo:only-child{grid-column:1/-1}
+.viewpick .combo:not(.open) .cbtn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;padding:6px 12px}
+.viewpick .combo:not(.open) .cl{grid-column:1;font-size:13px}.viewpick .combo:not(.open) b{grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.viewpick .combo:not(.open) .chev{grid-column:2;grid-row:1/3}
+.main>.igroup{gap:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.main>.igroup .item-row{border-width:0 0 1px;border-inline-start:6px solid var(--k);border-radius:0;min-height:50px}
+.main>.igroup .item-row:last-child{border-bottom:0}
+/* مربع «تم» أصغر، ومساحة اللمس حوله باقية */
+.item-row .ck{width:42px}.item-row .ck input{width:16px;height:16px;margin:0}
