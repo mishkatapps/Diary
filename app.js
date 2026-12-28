@@ -1486,14 +1486,14 @@ async function openEntry(e = {}) {
   const isNew = !e.id;
   if (isNew && (e.day || S.day) > todayIso()) return openEvent(null, { day: e.day || S.day, category: e.category }); let sel = e.category || 'note'; let people = [...(e.people || [])];
   const sugs = await loadSugs().catch(() => ({}));
+  let timed = !!e.at_time; const d0 = fromIso(e.day || S.day); const [h0, m0] = timed ? e.at_time.split(':').map(Number) : [new Date().getHours(), new Date().getMinutes()]; d0.setHours(h0, m0, 0, 0);
   sheet(`<h2>${isNew ? 'حدث جديد' : 'تعديل الحدث'}</h2>
-    <div class="hint">${fmtFull.format(fromIso(e.day || S.day))} — ${hijri(fromIso(e.day || S.day))}</div>
+    <div class="hint" id="exd"></div>
     <div class="field"><label for="tx">الحدث</label><div class="withmic"><input class="input" id="tx" value="${esc(e.text || '')}" autocomplete="off">${micBtn('tx')}</div><div class="sugs" id="sg"></div></div>
-    <div class="row2"><div class="field"><label for="tm">الوقت (اختياري)</label><input class="input" id="tm" type="time" value="${esc(e.at_time?.slice(0, 5) || '')}"></div>
-      <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div></div>
+    ${dtpHtml(d0, true)}
+    <div class="field"><label for="am">مبلغ (جنيه)</label><input class="input" id="am" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount ?? ''}"></div>
     <div class="field"><label for="nt">ملاحظة</label><div class="withmic"><textarea class="input" id="nt">${esc(e.note || '')}</textarea>${micBtn('nt')}</div></div>
     <div class="field"><span class="lbl">الصور (حتى ${PH_PER_ENTRY} صور للحدث)</span><div class="phgrid" id="phg"></div><div class="hint" id="phq"></div><input type="file" id="phf" accept="image/*" multiple hidden></div>
-    <div class="row2"><div class="field"><label for="dy">التاريخ</label><input class="input" id="dy" type="date" value="${e.day || S.day}"></div><div></div></div>
     <div class="sheet-actions"><div class="btns"><button class="btn" id="ok">حفظ</button>${isNew ? '' : '<button class="btn warn" id="del">حذف</button>'}<button class="btn sec" id="cancel">إلغاء</button></div></div>`, (close) => {
     const drawSugs = () => {
       const q = $('#tx').value.trim(); const pool = sel === 'place' ? (sugs.place || []) : [...new Set(Object.entries(sugs).filter(([k]) => k !== 'place').flatMap(([, v]) => v.slice(0, 40)))]; const list = pool.filter((t) => !q || t.includes(q)).slice(0, 6);
@@ -1502,12 +1502,16 @@ async function openEntry(e = {}) {
     };
     drawSugs();
     $('#tx').oninput = drawSugs; bindMics();
+    // الوقت اختياري: الساعة تظهر بزر «إضافة وقت» وتُلغى بزر «بدون وقت»
+    const drawTime = () => { $('#etw').hidden = !timed; $('#eta').hidden = timed; };
+    bindDtp(d0, () => { const d = fromIso($('#ed').value); $('#exd').textContent = `${fmtFull.format(d)} — ${hijri(d)}`; });
+    $('#eta').onclick = () => { timed = true; drawTime(); }; $('#etx').onclick = () => { timed = false; drawTime(); }; drawTime();
     const ph = photoEditor(e.id);
     $('#cancel').onclick = close;
     const del = $('#del'); if (del) del.onclick = async () => { if (!confirm('حذف هذا الحدث؟')) return; await ph.removeAll(); must(await sb.from('diary_entries').delete().eq('id', e.id)); close(); toast('تم الحذف'); render(); };
     $('#ok').onclick = async () => {
       const text = nh($('#tx').value.trim()); if (!text) { $('#tx').focus(); toast('اكتب الحدث أولًا'); return; }
-      const am = $('#am').value; const row = { day: $('#dy').value || S.day, category: sel, text, people: S.people.filter((p) => text.includes(p)), at_time: $('#tm').value || null, amount: am === '' ? null : +am, note: nh($('#nt').value.trim()) || null, updated_at: new Date().toISOString() };
+      const am = $('#am').value; const row = { day: $('#ed').value || S.day, category: sel, text, people: S.people.filter((p) => text.includes(p)), at_time: timed ? $('#eh').value : null, amount: am === '' ? null : +am, note: nh($('#nt').value.trim()) || null, updated_at: new Date().toISOString() };
       $('#ok').disabled = true; let id = e.id;
       if (isNew) id = must(await sb.from('diary_entries').insert({ ...row, ord: 10 }).select('id'))[0].id; else must(await sb.from('diary_entries').update(row).eq('id', e.id));
       try { await ph.save(id); } catch (err) { toast('حُفظ الحدث، لكن تعذّر حفظ بعض الصور: ' + err.message); }
@@ -1527,11 +1531,13 @@ const DTI = {
   cal: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
   clock: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 };
-function dtpHtml(d) {
+// entry = true لتسجيل حدث: الوقت اختياري، والاختصارات للأيام الماضية
+function dtpHtml(d, entry = false) {
   return `<div class="dtp">
     <span class="lbl">${DTI.cal} التاريخ</span>
     <div class="dtp-row"><button type="button" class="dtp-ib" data-step="day:-1" aria-label="اليوم السابق">${DTI.prev}</button><b class="dtp-date" id="edl" aria-live="polite"></b><button type="button" class="dtp-ib" data-step="day:1" aria-label="اليوم التالي">${DTI.next}</button></div>
-    <div class="chips dtp-quick"><button type="button" class="chip" data-jump="0">اليوم</button><button type="button" class="chip" data-jump="1">غدًا</button><button type="button" class="chip" data-step="day:7">+ أسبوع</button><button type="button" class="chip" data-step="month:1">+ شهر</button><button type="button" class="chip" data-step="month:-1">− شهر</button></div>
+    <div class="chips dtp-quick"><button type="button" class="chip" data-jump="0">اليوم</button>${entry ? '<button type="button" class="chip" data-jump="-1">أمس</button><button type="button" class="chip" data-step="day:-7">− أسبوع</button>' : '<button type="button" class="chip" data-jump="1">غدًا</button><button type="button" class="chip" data-step="day:7">+ أسبوع</button>'}<button type="button" class="chip" data-step="month:1">+ شهر</button><button type="button" class="chip" data-step="month:-1">− شهر</button></div>
+    ${entry ? `<button type="button" class="btn small sec dtp-add" id="eta">${DTI.clock} إضافة وقت (اختياري)</button>` : ''}
     <div id="etw" class="dtp-timewrap">
       <span class="lbl">${DTI.clock} الوقت</span>
       <div class="dtp-time" dir="ltr">
@@ -1540,7 +1546,7 @@ function dtpHtml(d) {
         <div class="dtp-col"><button type="button" class="dtp-ib" data-step="min:1" aria-label="دقيقة أكثر">${DTI.up}</button><b id="emm" class="dtp-num"></b><button type="button" class="dtp-ib" data-step="min:-1" aria-label="دقيقة أقل">${DTI.down}</button></div>
         <div class="dtp-ampm" dir="rtl"><button type="button" class="chip" data-ampm="am">صباحًا</button><button type="button" class="chip" data-ampm="pm">مساءً</button></div>
       </div>
-      <div class="chips dtp-quick"><button type="button" class="chip" data-step="min:-5">− 5 د</button><button type="button" class="chip" data-step="min:5">+ 5 د</button><button type="button" class="chip" data-step="min:15">+ ربع ساعة</button><button type="button" class="chip" data-now="1">بعد 5 دقائق من الآن</button></div>
+      <div class="chips dtp-quick"><button type="button" class="chip" data-step="min:-5">− 5 د</button><button type="button" class="chip" data-step="min:5">+ 5 د</button><button type="button" class="chip" data-step="min:15">+ ربع ساعة</button>${entry ? '<button type="button" class="chip" data-clock="1">الآن</button><button type="button" class="chip" id="etx">بدون وقت</button>' : '<button type="button" class="chip" data-now="1">بعد 5 دقائق من الآن</button>'}</div>
     </div>
     <input type="hidden" id="ed" value="${iso(d)}"><input type="hidden" id="eh" value="${pad(d.getHours())}:${pad(d.getMinutes())}">
   </div>`;
@@ -1571,7 +1577,8 @@ function bindDtp(d0, onChange) {
   });
   document.querySelectorAll('.dtp [data-jump]').forEach((b) => b.onclick = () => { const t = addDays(new Date(), +b.dataset.jump); d.setFullYear(t.getFullYear(), t.getMonth(), t.getDate()); show(); });
   document.querySelectorAll('.dtp [data-ampm]').forEach((b) => b.onclick = () => { const pm = b.dataset.ampm === 'pm'; const h = d.getHours(); if (pm && h < 12) d.setHours(h + 12); if (!pm && h >= 12) d.setHours(h - 12); show(); });
-  $('.dtp [data-now]').onclick = () => { const t = new Date(Date.now() + 5 * 60000); t.setSeconds(0, 0); d.setTime(+t); show(); };
+  const clock = $('.dtp [data-clock]'); if (clock) clock.onclick = () => { const t = new Date(); d.setHours(t.getHours(), t.getMinutes()); show(); }; // الوقت فقط، واليوم كما هو
+  const now = $('.dtp [data-now]'); if (now) now.onclick = () => { const t = new Date(Date.now() + 5 * 60000); t.setSeconds(0, 0); d.setTime(+t); show(); };
   show();
 }
 function openEvent(ev = null, preset = {}) {
