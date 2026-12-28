@@ -1,6 +1,8 @@
 // دفتر الأيام — مشكاة
 import { createOffline } from './offline.js';
 
+const VERSION = 41; // رقم الإصدار الظاهر في الإعدادات: يُزاد مع كل نشر، ومعه رقم CACHE في sw.js
+
 const SUPABASE_URL = 'https://uakmtakkctlkjvuityug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_qHWTZdtAJgTlYMmYuGq2mA_6nE8nX-J';
 const OFF = createOffline(SUPABASE_URL, SUPABASE_KEY);
@@ -967,7 +969,7 @@ function renderSettings() {
         <div class="btns"><button class="btn small sec" id="xlsx">تنزيل ملف Excel</button><button class="btn small sec" id="gsheet">إنشاء Google Sheets</button></div>
         <div class="hint" id="expst" aria-live="polite"></div>
       </div>
-      <button class="btn sec" id="upd">تحديث التطبيق لآخر نسخة</button>
+      <button class="btn sec" id="upd">تحديث التطبيق لآخر نسخة<small class="ver">الإصدار الحالي: ${VERSION}</small></button>
       <button class="btn sec" id="out">تسجيل الخروج</button>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <h2 class="section-title">الخصوصية وبياناتي</h2>
