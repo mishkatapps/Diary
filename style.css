@@ -439,3 +439,8 @@ html,body{line-height:1.4}
 .lpanel button.on{background:var(--soft-on);color:var(--soft-on-ink);font-weight:800}.lpanel button.on::before{content:'✓';margin-inline-end:8px}
 
 .quick .btn.two{padding:0 11px;font-size:calc(15px*var(--fs))}
+
+/* الأزرار تكبر مع الكلام: مع الخطوط العالية أو الكبيرة ينزل الكلام لسطر ثانٍ داخل الإطار وليس خارجه */
+.btn,.btn.small,.quick .btn,.msel .btn{height:auto;line-height:1.45;padding-block:4px}
+.btn{min-height:48px}.btn.small{min-height:44px}.quick .btn{min-height:46px}.msel .btn{min-height:42px}
+.btns .btn{min-width:0;overflow-wrap:anywhere;padding-inline:10px}
